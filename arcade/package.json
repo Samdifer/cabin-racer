@@ -1,0 +1,12 @@
+{
+  "name": "cabin-racer-arcade",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "convex": "1.52.0"
+  },
+  "scripts": {
+    "test": "bun test ./test/",
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

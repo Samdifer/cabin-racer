@@ -1,0 +1,36 @@
+import type { Level, Place } from "./levels";
+import { overDam } from "./crest";
+import mountain from "./mountain.json";
+import routes from "./routes.json";
+
+export const ROUTES = {
+  circuit: "Park circuit",
+  road: "SLO by road",
+  trail: "SLO single-track",
+};
+export type Route = keyof typeof ROUTES;
+export const roadLine = (route: Route) => route === "trail" ? overDam(routes.trail as Place[]) : routes[route] as Place[];
+export const landmarks: [string, Place][] = [
+  ["BOB & DODY’S", [0,0]], ["SLO", [3440,1864]], ["MARINA", [220,2264]],
+  ["VISITOR CENTER", [1979,2622]], ["VILLAGE LIFT", [3361,3238]],
+  ["LOOKOUT CHAIR",[4158,5596]], ["HAHNS PEAK",[3916,6415]], ["FREESTYLE PARK",[3074,3748]],
+  ["LAKE DAM", [2548,733]],
+  ["CLARK", [4793,-8666]], ["CR 62", [1148,-4351]], ["CR 129",[5600,-5336]],
+];
+export function realistic(route: Route): Level {
+  return {
+    id:"real", name:"Whole Valley Realistic", board:"STEAMBOAT LAKE", sub:ROUTES[route].toUpperCase(),
+    sky:"Morning", survey:"real", exag:1, sun:[145,36], clear:1, outpost:true,
+    route, loop:roadLine(route), jumps:[], pads:[], cuts:[], roofs:[],
+    hills:mountain.jumps.map(([x,n,rise,run,face])=>({at:[x,n],rise,run,face})),
+    yards:[[3485,1898,21],[3440,1864,13],[1979,2622,20],[220,2264,13],[3916,6415,15],
+      ...mountain.stations.map(([x,n]):[number,number,number]=>[x,n,15])],
+    docks:[[165,2223],[226,2205],[289,2205]],
+    tents:[[-42,2485],[8,2520],[78,2495]],
+    calves:[["Behind the pumps at SLO",3416,1876],["Middle of the lake",1150,1150],
+      ["Out past the west shore",-930,-170],["South woods",60,-790],["By the marina",180,2298],["The village chair",3320,3198]],
+    animals:[{kind:"moose",at:[-933,-47],reach:23},{kind:"bear",at:[-660,2000],reach:22,cubs:2},
+      {kind:"antelope",at:[-782,410],n:9},{kind:"antelope",at:[1690,-590],n:5},
+      {kind:"skiers",run:[[3730,4521],[3622,4424],[3525,4311],[3472,4262]],n:3}],
+  };
+}

@@ -1,0 +1,50 @@
+# Cabin Racer
+
+[Play now](https://cabin-racer.vercel.app/) · [iPhone setup video](https://brick-trails-cabin.vercel.app/cabin-racer/iphone/) · [Watch the trailer](https://youtu.be/E79ZjSCJ4GI) · [Project stats](https://brick-trails-cabin.vercel.app/cabin-racer/wrapped/) · [Player guide](GUIDE.md)
+
+[![A pack of snowmobiles racing through the snow at Steamboat Lake](site/public/cabin-racer/share.jpg)](https://brick-trails-cabin.vercel.app/cabin-racer/)
+
+Race snowmobiles around Steamboat Lake, Colorado. Start with **Quick Play** for a lap of Lake Launch. Try a roll on the first jump, race a friend in split screen, or head out in **Free Ride** to fish, spot wildlife and fly over the dam.
+
+The game runs in a WebGL 2 browser. Play on a keyboard, a PS5 controller, an iPhone or an iPad. The [online game](https://cabin-racer.vercel.app/) has global leaderboards. Local builds save progress in your browser.
+
+## Build and play
+
+Install [Bun](https://bun.sh/), then run these commands from the project root.
+
+```sh
+bun install --frozen-lockfile
+bun run pack
+```
+
+Open the resulting **Cabin Racer.html** in your browser. The HTML file contains the game, maps, voices and sound effects. You can also run `bun tools/local.ts` and open [localhost:8791](http://localhost:8791/).
+
+The commercial score and radio tracks stay in the hosted edition. The game builds here without those files, a developer account or server credentials.
+
+## First lap
+
+| Action | PS5 controller | Keyboard | Touch |
+| --- | --- | --- | --- |
+| Accelerate | R2 | W | Go |
+| Brake | L2 | S | Brake |
+| Steer | Left stick | A / D | Left thumb |
+| Boost | Cross | Left Shift or C | Boost |
+| Drift or roll | Circle or R1 | Space | Drift |
+
+See the [full controls](GUIDE.md#controls) for two players, skiing, flight and duels. **Ride school** teaches the basics on the snow.
+
+## Work on the game
+
+The simulation and Three.js rendering live in [src](src/). The project includes the packed [terrain and audio](assets/), [map preparation scripts](geo/), [build and playtest tools](tools/) and [landing page](site/public/cabin-racer/). The [web edition](web/README.md) and [leaderboard service](arcade/README.md) have separate setup guides.
+
+```sh
+bun run typecheck
+./node_modules/.bin/tsc -p web
+bun test --timeout 60000
+```
+
+After packing, run `bun tools/play.ts solo split` with Chrome installed to exercise both modes and capture screenshots. For leaderboard development, run `bun install --frozen-lockfile` in `arcade/` and follow its verification guide.
+
+## Credits
+
+Terrain uses USGS elevation data and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the Open Database License. See the [map notes](GUIDE.md#where-the-land-comes-from), [recording credits](CREDITS.md) and the font licenses for [Barlow](site/public/barlow-license.txt) and [Barlow Condensed](site/public/barlowcondensed-license.txt). The maps are for play only.

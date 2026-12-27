@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1826">
+  <title>Cabin Racer</title>
+  <meta name="description" content="Snowmobile races around Steamboat Lake. Play solo or split-screen, race horses, ride out a whiteout, and fly through rings.">
+  <link rel="canonical" href="https://brick-trails-cabin.vercel.app/cabin-racer/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Bob’s Cabin">
+  <meta property="og:title" content="Cabin Racer">
+  <meta property="og:description" content="Snowmobile races around Steamboat Lake. Play solo or split-screen, race horses, ride out a whiteout, and fly through rings.">
+  <meta property="og:url" content="https://brick-trails-cabin.vercel.app/cabin-racer/">
+  <meta property="og:image" content="https://brick-trails-cabin.vercel.app/cabin-racer/share.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Brick-built riders race snowmobiles across the snow in Cabin Racer">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Cabin Racer">
+  <meta name="twitter:description" content="Snowmobile races around Steamboat Lake. Play solo or split-screen, race horses, ride out a whiteout, and fly through rings.">
+  <meta name="twitter:image" content="https://brick-trails-cabin.vercel.app/cabin-racer/share.jpg">
+  <meta name="twitter:image:alt" content="Brick-built riders race snowmobiles across the snow in Cabin Racer">
+  <link rel="icon" href="/brick.svg">
+  <link rel="preload" as="font" type="font/ttf" href="/BarlowCondensed-SemiBold.ttf" crossorigin>
+  <link rel="stylesheet" href="/cabin-racer/race.css">
+</head>
+<body>
+<main>
+  <div class="start">
+  <section class="hero" aria-labelledby="title">
+    <header class="top">
+      <nav aria-label="Bob’s Cabin"><a class="guide" href="https://brick-trails-cabin.vercel.app/"><img src="/brick.svg" alt="" width="80" height="70"><span>Bob’s Cabin<span class="wide"> build guide</span></span></a></nav>
+      <div class="share" hidden>
+        <button type="button"><span><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15V2.5M7 7l5-5 5 5M8 11H4.5v10.5h15V11H16"/></svg>Share</span></button>
+        <p role="status"></p>
+        <dialog aria-labelledby="copy-title">
+          <form method="dialog">
+            <label id="copy-title" for="copy-link">Copy this link</label>
+            <input id="copy-link" readonly>
+            <button>Done</button>
+          </form>
+        </dialog>
+      </div>
+    </header>
+    <img class="photo" src="/cabin-racer/hero.webp" width="1920" height="1080" fetchpriority="high" alt="A rider in a red jacket leads a pack of snowmobiles down a groomed track">
+    <div class="copy">
+      <h1 id="title"><span>Cabin</span> <span>Racer</span></h1>
+      <div class="stripe" aria-hidden="true"></div>
+      <p class="lede">Snowmobile races around Steamboat Lake.</p>
+      <div class="actions">
+        <a class="play" href="https://cabin-racer.vercel.app/">Play the Game</a>
+        <a class="stats" href="https://brick-trails-cabin.vercel.app/cabin-racer/wrapped/">Project Stats <span>Wrapped report</span></a>
+        <a class="watch" href="#trailer">Watch the trailer</a>
+      </div>
+    </div>
+  </section>
+  <div class="play-options">
+    <section class="inputs" aria-labelledby="inputs-title">
+      <h2 id="inputs-title">Control the game with any of these inputs</h2>
+      <ul role="list">
+        <li>
+          <svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true"><path d="M17 6C12 6 10 8.5 8.5 13.5C5.5 23 2.5 32 3 39C3.4 45 9.5 46 12.5 42C15.5 38 17 35.5 21 35.5H43C47 35.5 48.5 38 51.5 42C54.5 46 60.6 45 61 39C61.5 32 58.5 23 55.5 13.5C54 8.5 52 6 47 6Z"/><path class="ember" d="M19.5 6H44.5L42 21H22Z"/><path d="M21 6H43L40.8 20H23.2Z"/><path class="ink" d="M22.5 7.5H41.5L39.7 18.5H24.3ZM13 12.7H16.2V15.4H18.9V18.6H16.2V21.3H13V18.6H10.3V15.4H13ZM29 28.5H35V30.5H29Z"/><g class="ink"><circle cx="49.4" cy="13.1" r="1.7"/><circle cx="53.3" cy="17" r="1.7"/><circle cx="49.4" cy="20.9" r="1.7"/><circle cx="45.5" cy="17" r="1.7"/><circle cx="22.5" cy="28" r="5.5"/><circle cx="41.5" cy="28" r="5.5"/></g><circle cx="22.5" cy="28" r="3.2"/><circle cx="41.5" cy="28" r="3.2"/></svg>
+          PS5 controller
+        </li>
+        <li>
+          <svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true"><path d="M14 5H50A3 3 0 0 1 53 8V33H11V8A3 3 0 0 1 14 5ZM11 34.5H53L61 43.5V45A1.5 1.5 0 0 1 59.5 46.5H4.5A1.5 1.5 0 0 1 3 45V43.5Z"/><path class="ink" d="M13.5 7.5H50.5V30.5H13.5ZM14 36H50L51.2 37.5H12.8ZM12 38.5H52L53.2 40H10.8ZM26 41.5H38L39 44H25Z"/><path class="ice" d="M16 28L26 15L31 21.5L35 17L45 28Z"/><path class="ember" d="M39 10.5H47L45.5 13.5H37.5Z"/></svg>
+          Laptop
+        </li>
+        <li>
+          <svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true"><rect x="21.5" y="2" width="21" height="44" rx="5"/><rect class="ink" x="23.5" y="4" width="17" height="40" rx="3.2"/><rect x="28.5" y="6" width="7" height="2.6" rx="1.3"/><path class="ice" d="M25 34L30.5 24L33 28L35 25.5L39 34Z"/><path class="ember" d="M29.5 38H36.5L35.2 40.5H28.2Z"/></svg>
+          iPhone
+        </li>
+        <li>
+          <svg viewBox="0 0 64 48" width="64" height="48" aria-hidden="true"><rect x="14.5" y="2" width="35" height="44" rx="3.5"/><rect class="ink" x="16.5" y="4" width="31" height="40" rx="2"/><path class="ice" d="M19 34L28 20L32.5 26.5L36 22.5L45 34Z"/><path class="ember" d="M29 38H38L36.7 40.5H27.7Z"/></svg>
+          iPad
+        </li>
+      </ul>
+    </section>
+    <a class="scan" href="https://cabin-racer.vercel.app/"><img src="/cabin-racer/play.png" width="164" height="164" alt="QR code that opens the Cabin Racer game"><span>Scan to play</span></a>
+  </div>
+  </div>
+
+  <section class="trailer" id="trailer" aria-labelledby="trailer-title">
+    <div class="heading">
+      <h2 id="trailer-title">The trailer</h2>
+      <a href="https://youtu.be/E79ZjSCJ4GI" target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+    </div>
+    <div class="screen">
+      <a class="poster" href="https://youtu.be/E79ZjSCJ4GI"><img src="/cabin-racer/trailer.webp" width="1280" height="720" loading="lazy" alt=""><span>Play the trailer</span></a>
+    </div>
+  </section>
+
+  <ul class="highlights" aria-label="In the game">
+    <li>
+      <img src="/cabin-racer/curve.webp" width="960" height="540" loading="lazy" alt="A pack of racers bunched together on a curve beside the frozen lake">
+      <div><h2>Race the lake</h2><p>Take the road or the single track. Chase a leaderboard time solo or race a friend in split-screen.</p></div>
+    </li>
+    <li>
+      <img src="/cabin-racer/horses.webp" width="960" height="540" loading="lazy" alt="Racers on horses galloping between snowy pines with rainbow trails behind them">
+      <div><h2>Saddle up</h2><p>Gallop through the pines on horseback. Rainbows come standard.</p></div>
+    </li>
+    <li>
+      <img src="/cabin-racer/blizzard.webp" width="960" height="540" loading="lazy" alt="Snowmobiles racing side by side through blowing snow">
+      <div><h2>Into the whiteout</h2><p>Follow the headlights through a blizzard. Look for the checkpoint beams in the snow.</p></div>
+    </li>
+    <li>
+      <img src="/cabin-racer/flight.webp" width="960" height="540" loading="lazy" alt="A flying snowmobile lined up with a glowing ring above the snow">
+      <div><h2>Wings out</h2><p>Pop out your sled’s wings and chase rings over the valley. Keep your airspeed up to stay aloft.</p></div>
+    </li>
+    <li>
+      <img src="/cabin-racer/flips.webp" width="960" height="540" loading="lazy" alt="A skier in midair above the treetops with mountains behind">
+      <div><h2>Ski Hahns Peak</h2><p>Ride the chairlift up. Link rail slides and spins for a high score on the way down.</p></div>
+    </li>
+    <li>
+      <img src="/cabin-racer/fish.webp" width="960" height="540" loading="lazy" alt="Anglers showing off a big green fish beside a hole in the ice">
+      <div><h2>Free ride</h2><p>Fish through the ice, spot eagles with your binoculars, and look for baby moose.</p></div>
+    </li>
+  </ul>
+
+  <section class="finish" aria-labelledby="finish-title">
+    <h2 id="finish-title">Grab a sled</h2>
+    <div class="actions">
+      <a class="play" href="https://cabin-racer.vercel.app/">Play the Game</a>
+    </div>
+    <a class="guide" href="https://brick-trails-cabin.vercel.app/"><img src="/brick.svg" alt="" width="80" height="70">Bob’s Cabin build guide</a>
+  </section>
+</main>
+<script>
+const poster = document.querySelector('.poster');
+function playTrailer(event) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || !poster.isConnected) return;
+  if (event.currentTarget === poster) event.preventDefault();
+  const frame = document.createElement('iframe');
+  frame.title = 'Cabin Racer trailer';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+  frame.allowFullscreen = true;
+  frame.src = 'https://www.youtube-nocookie.com/embed/E79ZjSCJ4GI?autoplay=1&playsinline=1&rel=0';
+  poster.replaceWith(frame);
+  frame.focus({ preventScroll: true });
+}
+poster.addEventListener('click', playTrailer);
+document.querySelector('.watch').addEventListener('click', playTrailer);
+
+const shareBox = document.querySelector('.share');
+const shareStatus = shareBox.querySelector('[role=status]');
+let statusTimer;
+async function shareLink() {
+  const url = document.querySelector('link[rel=canonical]').href;
+  clearTimeout(statusTimer);
+  shareStatus.textContent = '';
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: document.title, url });
+      return;
+    } catch (error) {
+      // Cancelled, or a share sheet is already open.
+      if (error.name === 'AbortError' || error.name === 'InvalidStateError') return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    shareStatus.textContent = 'Link copied';
+    statusTimer = setTimeout(() => { shareStatus.textContent = ''; }, 4000);
+  } catch {
+    const dialog = shareBox.querySelector('dialog');
+    const input = dialog.querySelector('input');
+    input.value = url;
+    if (!dialog.open) dialog.showModal();
+    input.focus();
+    input.select();
+  }
+}
+shareBox.querySelector('button').addEventListener('click', shareLink);
+shareBox.hidden = false;
+</script>
+</body>
+</html>

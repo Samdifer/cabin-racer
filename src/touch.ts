@@ -1,0 +1,52 @@
+/** Driving with two thumbs: the left one steers anywhere in its corner, the right one has the buttons. Touch events rather than pointer events, because one thumb may slide from button to button. */
+const REACH = 52, IDS = ["go", "boost", "drift", "brake", "toss", "look", "act", "call", "pause"] as const; type Id = (typeof IDS)[number];
+/** Boost, drift and throw keep the throttle open, so one thumb is enough. */
+const GAS: Id[] = ["go", "boost", "drift", "toss"];
+export interface Offer { text: string; does: "use" | "reset" }
+export class Touch {
+  readonly root = document.createElement("div"); private driving = false; private flying = false; private y = 0; private knob: HTMLElement; private b = {} as Record<Id, HTMLElement>; private x = 0; private held = new Set<Id>(); private stick: { id: number; x: number; y: number } | null = null; private offer: Offer | null = null;
+  /** The game looks once a frame, so a quick tap is kept for a tenth of a second. */ private until = new Map<Id, number>();
+  constructor() {
+    const r = this.root; r.id = "pad"; r.hidden = true; r.innerHTML = `<div id="stick"><div id="base"><div id="knob"></div></div></div>${IDS.map(i => `<button type="button" id="t-${i}">${{ go: "Go", boost: "Boost", drift: "Drift", brake: "Brake", toss: "Throw", look: "Look", act: "", call: "Call sled", pause: "Pause" }[i]}</button>`).join("")}`; this.knob = r.querySelector("#knob")!; for (const i of IDS) this.b[i] = r.querySelector(`#t-${i}`)!; this.b.act.hidden = true;
+    for (const k of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) document.addEventListener(k, e => { if (!r.hidden && !(e.target instanceof Element && e.target.closest("#map-button"))) this.feel(e); }, { passive: false }); // On the whole page: a thumb that lands between two buttons and slides onto one still has to be seen leaving.
+    for (const k of ["gesturestart", "dblclick", "contextmenu"]) document.addEventListener(k, e => { if (!r.hidden) e.preventDefault(); });
+  }
+  /** Every tap on the yellow button counts, however fast they come. */ private tapped = false;
+  private fresh = false; private seen = false; private gap = 0;
+  private boost() {
+    const now = performance.now(); if (this.fresh && this.seen) this.gap = now + 20;
+    this.seen = now >= this.gap && (this.fresh || this.on("boost")); if (this.seen) this.fresh = false; return this.seen;
+  }
+  private feel(e: TouchEvent) {
+    if (e.cancelable) e.preventDefault(); if (e.type === "touchstart") for (const t of e.changedTouches) if (t.target === this.b.act || (this.offer?.text === "Dig!" && !this.b.act.hidden && !this.root.contains(t.target as Node))) this.tapped = true; /* the big picture of the button works too */ else if (!this.stick && this.root.firstElementChild!.contains(t.target as Node)) this.stick = { id: t.identifier, x: t.clientX, y: t.clientY };
+    const s = this.stick, held = new Set<Id>(); let x = 0, y = 0, live = false;
+    for (const t of e.touches) {
+      if (s && t.identifier === s.id) { live = true; x = (t.clientX - s.x) / REACH; if (Math.abs(x) > 1) { s.x = t.clientX - Math.sign(x) * REACH; x = Math.sign(x); }
+        if (this.flying) {
+          y = (t.clientY - s.y)/REACH;
+          if (Math.abs(y) > 1) { y = Math.sign(y); s.y = t.clientY - y*REACH; }
+        }
+        continue; }
+      const at = document.elementFromPoint(t.clientX, t.clientY)?.id, i = IDS.find(i => `t-${i}` === at); if (i) held.add(i);
+    }
+    if (!live) this.stick = null; this.set(x, held, y);
+  }
+  private set(x: number, held: Set<Id>, y = 0) { for (const i of held) if (!this.held.has(i)) { this.until.set(i, performance.now() + 100); if (i === "act") this.tapped = true; if (i === "boost") this.fresh = true; } this.x = x; this.y = y; this.held = held; this.knob.style.transform = `translate(${x * 42}px,${y * 42}px)`; for (const i of IDS) this.b[i].classList.toggle("on", held.has(i)); }
+  private on(i: Id) { return this.held.has(i) || (this.until.get(i) ?? 0) > performance.now(); }
+  clear() { this.stick = null; this.tapped = this.fresh = this.seen = false; this.until.clear(); this.set(0, new Set()); }
+  pause() { return !this.root.hidden && this.on("pause"); }
+  read() { const act = this.tapped ? this.offer?.does : undefined, brake = this.held.has("brake"); this.tapped = false; return { reeling: this.held.has("act"), steer: this.x, pitch: Math.abs(this.y) > .12 ? this.y : 0, throttle: !brake && (this.driving || this.flying ? this.held.has("go") : GAS.some(i => this.held.has(i))) ? 1 : 0, brake: brake ? 1 : 0, up: this.on("go") ? 1 : 0, boost: this.boost(), drift: this.on("drift"), toss: this.on("toss"), look: this.on("look"), use: act === "use", reset: act === "reset" || this.on("call") }; }
+  /** Show the buttons, name them for riding or walking, and put up the yellow button when there is something to do. */
+  show(on: boolean, foot = false, offer: Offer | null = null, /** On skis, or null where there is no room for them. */ skis: boolean | null = null, /** Looking through the binoculars, or null where they stay in the bag. */ glass: boolean | null = null, /** In the air. */ fly = false, driving = false, call = false, fishing = false, airborne = false) {
+    this.driving = driving || !!skis; this.flying = fly;
+    this.b.call.hidden = !call;
+    this.root.classList.toggle("angling-now", fishing);
+    if (this.root.hidden === on) { this.root.hidden = !on; this.clear(); } if (!on) return; const name = (i: Id, t: string) => { if (this.b[i].textContent !== t) this.b[i].textContent = t; };
+    this.b.look.hidden = glass === null && !skis; name("look", skis ? "Style" : glass ? "Away" : "Look"); name("go", fly ? "Power" : glass ? "Up" : skis ? airborne ? "Flip" : "Push" : "Go"); name("boost", skis ? airborne ? "Grab" : "Tuck" : foot && !fly ? "Run" : "Boost"); name("drift", fly ? "Trick" : foot ? "Jump" : "Drift"); name("brake", skis && airborne ? "Backflip" : glass ? "Down" : foot && !fly && !skis ? "Back" : "Brake"); name("toss", skis ? "Skis off" : foot ? "Skis" : "Throw"); this.b.drift.hidden = this.b.boost.hidden = !!glass; this.b.toss.hidden = foot && (skis === null || airborne); if (fishing) for (const id of GAS) this.b[id].hidden = true;
+    else this.b.go.hidden = false;
+    this.b.brake.hidden = fishing;
+    if (fishing) this.b.look.hidden = true;
+    if (driving) { name("toss", "Blade"); name("drift", "Tiller"); name("brake", "Reverse"); this.b.look.hidden = this.b.boost.hidden = true; this.b.toss.hidden = false; }
+    if (offer) { this.offer = offer; name("act", offer.text); } this.b.act.hidden = !offer;
+  }
+}

@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0e1826"><link rel="icon" href="data:,"><title>Cabin Racer</title><style>/*CSS*/</style></head>
+<body><canvas id="view" aria-label="Game view"></canvas><div id="ui"></div>
+<div id="load"><h1>Cabin<br>Racer</h1><div class="bricks" role="progressbar" aria-label="Loading"><i></i></div><p>Fetching the snow</p><div class="tip"><i class="tom"></i><span></span></div></div>
+<script>(() => {
+  const box = document.getElementById("load"), find = s => box.querySelector(s), tips = /*TIPS*/[]; let n = Math.floor(Math.random() * tips.length);
+  const tip = () => { find("span").textContent = tips[n++ % tips.length]; }; tip(); const turn = setInterval(() => (box.classList.contains("gone") ? clearInterval(turn) : box.isConnected && tip()), 4500);
+  window.L = (part, text) => { find(".bricks i").style.width = part * 100 + "%"; find(".bricks").setAttribute("aria-valuenow", Math.round(part * 100)); if (text) find("p").textContent = text; };
+  const broke = e => { if (!box.isConnected || box.classList.contains("gone")) return; box.classList.add("broke"); find("p").textContent = "The game could not start: " + (e.reason?.message ?? e.reason ?? e.message ?? "unknown problem") + ". Reload the page to try again."; };
+  addEventListener("error", broke); addEventListener("unhandledrejection", broke);
+})()</script>
+<!--DATA--><script type="module">/*JS*/</script></body></html>
