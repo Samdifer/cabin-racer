@@ -33,10 +33,10 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 .guide img{width:30px;height:auto;transform:rotate(-9deg)}
 .share{position:relative;z-index:1;font-size:16px;font-weight:600;line-height:1.2}
 .share button{min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
-.share button span,.share p:not(:empty){display:flex;align-items:center;gap:7px;height:34px;padding:0 10px;border:1px solid #eef3fa80;border-radius:6px;background:var(--ink)}
-.share button:hover span{background:#1c3150}
-.share button:focus-visible{outline:0}
-.share button:focus-visible span{outline:3px solid var(--sun);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
+.share button span,.share p:not(:empty),.github span{display:flex;align-items:center;gap:7px;height:34px;padding:0 10px;border:1px solid #eef3fa80;border-radius:6px;background:var(--ink)}
+.share button:hover span,.github:hover span{background:#1c3150}
+.share button:focus-visible,.github:focus-visible{outline:0}
+.share button:focus-visible span,.github:focus-visible span{outline:3px solid var(--sun);outline-offset:2px;box-shadow:0 0 0 2px var(--ink)}
 .share svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .share p{position:absolute;top:100%;right:0;white-space:nowrap}
 .share dialog{width:min(100% - 40px,440px);padding:20px;border:1px solid #eef3fa80;border-radius:6px;background:var(--ink);color:var(--snow)}
@@ -58,10 +58,13 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 .stats:hover{border-color:var(--sun);background:#1c3150}
 .stats:active{transform:translateY(4px);box-shadow:0 1px 0 #7488a3}
 .hero .actions{display:grid;grid-template-columns:auto auto;justify-content:start;align-items:stretch}
-.hero .watch{grid-column:1/-1;justify-self:start}
+.hero .watch{justify-self:start}
 .watch{display:inline-flex;align-items:center;gap:.45em;min-height:44px;font-size:clamp(1.35rem,1.8vw,1.8rem);line-height:1;white-space:nowrap;text-decoration:underline 2px;text-decoration-color:var(--ember);text-underline-offset:6px;text-shadow:0 1px 6px var(--ink)}
 .watch::before,.poster span::before{content:"";width:.72em;height:.82em;background:var(--ember);clip-path:polygon(0 0,100% 50%,0 100%)}
 .watch:hover{text-decoration-color:var(--snow)}
+.github{display:flex;align-items:center;contain:inline-size;min-height:44px;font-size:14px;font-weight:600;line-height:1.1;text-align:center;text-wrap:balance;text-decoration:none}
+.github span{width:100%;justify-content:center;gap:5px;height:auto;min-height:34px;padding:2px 6px}
+.github svg{flex:none;fill:currentColor}
 
 .start{position:relative}
 .play-options{display:flex;align-items:flex-end;gap:clamp(14px,3vw,28px);margin:clamp(24px,4vw,48px) var(--right) 0 var(--left)}
@@ -145,12 +148,14 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
   .hero .actions{grid-template-columns:repeat(2,minmax(0,1fr));justify-content:stretch;gap:8px 10px;max-width:560px}
   .hero .play{padding-inline:.4em;font-size:min(7vw,2rem)}
   .hero .stats{padding-inline:.4em;font-size:min(6vw,1.75rem)}
+  .hero .watch{font-size:min(5.85vw,clamp(1.35rem,1.8vw,1.8rem))}
 }
 @media(orientation:landscape) and (max-width:900px),(orientation:landscape) and (max-height:480px){
   .copy{width:max(50vw,var(--left) + 300px)}
   .hero .actions{column-gap:14px}
   .hero .play{font-size:1.4rem;padding-inline:.75em}
   .hero .stats{font-size:1.2rem;padding-inline:.75em}
+  .hero .watch{font-size:1.25rem}
 }
 @media(orientation:landscape) and (max-height:480px){
   .top{padding-top:0}
@@ -164,7 +169,6 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 }
 @media(orientation:portrait) and (max-height:620px){
   .hero .play{min-height:52px;font-size:min(7vw,1.75rem)}
-  .hero .actions{row-gap:3px}
   .hero .lede{font-size:16px}
 }
 @media(orientation:portrait) and (max-height:525px){
@@ -185,6 +189,10 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
   .highlights h2{font-size:clamp(2.6rem,13vw,4rem)}
   .finish h2{font-size:18vw}
   .finish .play{flex-basis:100%;font-size:2rem}
+}
+@media(max-width:319px) and (orientation:portrait){
+  .hero .watch{font-size:5.5vw}
+  .github svg{display:none}
 }
 @media(max-width:380px){
   .top .wide{display:none}
