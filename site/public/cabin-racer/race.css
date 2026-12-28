@@ -14,7 +14,7 @@ img{display:block}
 a{color:inherit}
 :focus-visible{outline:3px solid var(--sun);outline-offset:4px}
 
-h1,h2,.play,.stats,.watch,.scan,.inputs li,.poster span{font-family:Race,"Arial Narrow",sans-serif;font-weight:400;font-style:italic;-webkit-text-stroke:.022em currentColor}
+h1,h2,.play,.stats,.watch,.scan,.iphone-guide,.inputs li,.poster span{font-family:Race,"Arial Narrow",sans-serif;font-weight:400;font-style:italic;-webkit-text-stroke:.022em currentColor}
 h1,h2{text-transform:uppercase;line-height:.88}
 h1{font-size:min(15vw,27svh);line-height:.8;-webkit-text-stroke-width:.045em;text-shadow:0 .035em 0 #080e1a99}
 h1 span{display:block}
@@ -40,7 +40,7 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 .share svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .share p{position:absolute;top:100%;right:0;white-space:nowrap}
 .share dialog{width:min(100% - 40px,440px);padding:20px;border:1px solid #eef3fa80;border-radius:6px;background:var(--ink);color:var(--snow)}
-.share dialog::backdrop{background:#050a12cc}
+.share dialog::backdrop,.iphone-video::backdrop{background:#050a12cc}
 .share input{display:block;width:100%;height:44px;margin:10px 0 14px;padding:0 10px;border:0;border-radius:6px;background:var(--snow);color:var(--ink);font:inherit}
 .share dialog button{display:block;min-width:88px;margin-left:auto;border-radius:6px;background:var(--ember);color:#160a04}
 .share dialog button:focus-visible{outline:3px solid var(--sun)}
@@ -67,8 +67,7 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 .github svg{flex:none;fill:currentColor}
 
 .start{position:relative}
-.play-options{display:flex;align-items:flex-end;gap:clamp(14px,3vw,28px);margin:clamp(24px,4vw,48px) var(--right) 0 var(--left)}
-.inputs{flex:0 1 230px;min-width:0}
+.play-options{display:grid;grid-template-columns:minmax(0,230px) auto;justify-content:start;align-items:end;gap:clamp(14px,3vw,28px);margin:clamp(24px,4vw,48px) var(--right) 0 var(--left)}
 .inputs h2{margin-bottom:12px;font-size:1.2rem;line-height:1.1;text-transform:none;-webkit-text-stroke-width:.022em}
 .inputs ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 6px;list-style:none}
 .inputs li{font-size:clamp(13px,4.6vw,16px);line-height:1.1;text-align:center}
@@ -76,19 +75,42 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 .inputs .ink{fill:var(--ink)}
 .inputs .ice{fill:#7488a3}
 .inputs .ember{fill:var(--ember)}
-.scan{flex:none;font-size:1.4rem;line-height:36px;text-transform:uppercase;text-decoration:none}
+.scan{font-size:1.4rem;line-height:36px;text-transform:uppercase;text-decoration:none}
 .scan img{image-rendering:pixelated}
 .scan span{display:flex;align-items:center;justify-content:space-between;white-space:nowrap}
-.scan span::after{content:"";width:36px;height:12px;background:repeating-conic-gradient(var(--snow) 0 25%,transparent 0 50%) 0 0/12px 12px;transform:skewX(-14deg)}
+.scan span::after,.iphone-guide::after{content:"";flex:none;width:36px;height:12px;background:repeating-conic-gradient(var(--snow) 0 25%,transparent 0 50%) 0 0/12px 12px;transform:skewX(-14deg)}
+.iphone-guide{grid-column:1/-1;align-self:stretch;contain:inline-size;display:flex;align-items:center;gap:12px;min-height:60px;margin-bottom:5px;padding-right:12px;overflow:hidden;border:2px solid var(--snow);border-radius:6px;background:var(--ink);box-shadow:0 5px 0 #7488a3;font-size:1.4rem;line-height:1;text-decoration:none}
+.iphone-guide:hover{border-color:var(--sun);background:#1c3150}
+.iphone-guide:active{transform:translateY(4px);box-shadow:0 1px 0 #7488a3}
+.iphone-guide svg{flex:none;align-self:stretch;width:52px;height:auto;padding:10px;background:var(--ember);fill:#160a04}
+.iphone-guide span{flex:1;min-width:0;padding-block:6px;text-wrap:balance}
+.iphone-guide small{display:block;margin-top:4px;font:600 14px/1.1 Barlow,sans-serif;-webkit-text-stroke:0}
 @media(min-width:600px){
-  .inputs{flex:none}
+  .play-options{grid-template-columns:auto auto}
   .inputs ul{grid-template-columns:repeat(4,80px);gap:4px}
 }
+@media(max-width:389px){
+  .iphone-guide::after{content:none}
+}
 @media(max-width:359px){
+  .iphone-guide{font-size:1.25rem}
   .scan img{width:123px;height:123px}
   .scan span{justify-content:center}
   .scan span::after{content:none}
 }
+
+.iphone-video{max-width:calc(100% - 16px);max-height:calc(100svh - 16px);padding:10px;overflow:auto;border:1px solid #eef3fa80;border-radius:6px;background:var(--ink);color:var(--snow)}
+.iphone-video:not([open]){display:none}
+.iphone-video[open]{display:grid;grid-template:"title close" auto "video video" auto "steps steps" auto/1fr auto;align-items:center;gap:6px 12px}
+.iphone-video h2{grid-area:title;text-wrap:balance;font-size:1.4rem;line-height:1;text-transform:none;-webkit-text-stroke-width:.022em}
+.iphone-video form{grid-area:close}
+.iphone-video button{min-height:44px;padding:0 12px;border:1px solid #eef3fa80;border-radius:6px;background:var(--ink);color:inherit;font:600 16px/1.2 Barlow,sans-serif;cursor:pointer}
+.iphone-video button:hover{background:#1c3150}
+.iphone-video video{grid-area:video;display:block;justify-self:center;width:max(160px,(100svh - 144px)*9/16);max-width:min(100%,480px);height:auto;aspect-ratio:9/16;background:#050a12}
+.iphone-video nav{grid-area:steps;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.iphone-video a{display:inline-flex;align-items:center;min-height:44px;font-size:16px;font-weight:600;text-underline-offset:4px}
+.iphone-video .open-game{padding:0 14px;border-radius:6px;background:var(--ember);color:#160a04;text-decoration:none}
+.iphone-video .open-game:hover{background:#ff7440}
 
 .trailer{padding:clamp(36px,6vw,104px) 0 clamp(44px,7vw,120px)}
 .heading,.screen{width:min(100% - var(--left) - var(--right),1240px,max(20rem,(100svh - 5rem)*16/9));margin-inline:auto}
@@ -121,15 +143,17 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
 .finish :focus-visible{outline-color:var(--ink)}
 
 @media(orientation:landscape) and (min-width:1200px) and (min-height:600px){
-  .play-options{--space-beside-sled:16.6vw;position:absolute;right:min(var(--right),var(--space-beside-sled) - 176px);bottom:2.6svh;gap:10px;margin:0}
+  .play-options{--space-beside-sled:16.6vw;position:absolute;grid-template-rows:auto 1fr;right:min(var(--right),var(--space-beside-sled) - 176px);bottom:2.6svh;gap:10px;margin:0}
   .inputs,.scan{border-radius:6px;background:var(--ink)}
   .inputs{padding:10px}
   .inputs h2{margin-bottom:8px}
-  .scan{padding:5px 5px 0}
+  .scan{grid-area:1/2/span 2;padding:5px 5px 0}
+  .iphone-guide{grid-area:2/1}
   .scan span{padding:0 5px}
 }
 @media(orientation:landscape) and (min-width:1900px) and (min-height:1000px){
   .scan{font-size:1.75rem}
+  .iphone-guide{font-size:1.65rem}
   .scan img{width:205px;height:205px}
   .inputs h2{font-size:1.45rem}
   .inputs ul{grid-template-columns:repeat(4,96px)}
@@ -166,6 +190,12 @@ h2{font-size:clamp(2.5rem,5.4vw,6rem);-webkit-text-stroke-width:.03em}
   .hero .actions{gap:6px 14px;margin-top:0}
   .hero .play{min-height:48px}
   .hero .watch{font-size:1.1rem}
+}
+@media(orientation:landscape) and (max-height:600px){
+  .iphone-video[open]{grid-template:"video title close" auto "video steps steps" 1fr/auto 1fr auto;align-items:start;column-gap:16px}
+  .iphone-video video{width:max(120px,(100svh - 40px)*9/16)}
+  .iphone-video nav{flex-direction:column;align-items:stretch;text-align:center}
+  .iphone-video a{justify-content:center}
 }
 @media(orientation:portrait) and (max-height:620px){
   .hero .play{min-height:52px;font-size:min(7vw,1.75rem)}

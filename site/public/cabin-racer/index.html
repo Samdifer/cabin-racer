@@ -80,6 +80,10 @@
       </ul>
     </section>
     <a class="scan" href="https://cabin-racer.vercel.app/"><img src="/cabin-racer/play.png" width="164" height="164" alt="QR code that opens the Cabin Racer game"><span>Scan to play</span></a>
+    <a class="iphone-guide" href="https://brick-trails-cabin.vercel.app/cabin-racer/iphone/">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4L19 12L7 20Z"/></svg>
+      <span>Add to iPhone Home Screen <small>Watch the 50-second guide</small></span>
+    </a>
   </div>
   </div>
 
@@ -128,6 +132,18 @@
     <a class="guide" href="https://brick-trails-cabin.vercel.app/"><img src="/brick.svg" alt="" width="80" height="70">Bob’s Cabin build guide</a>
   </section>
 </main>
+<dialog class="iphone-video" aria-labelledby="iphone-title" closedby="any">
+  <h2 id="iphone-title">Add to iPhone Home Screen</h2>
+  <form method="dialog"><button>Close</button></form>
+  <video controls playsinline preload="none" width="1080" height="1920" data-poster="https://brick-trails-cabin.vercel.app/cabin-racer/iphone/poster.jpg" aria-labelledby="iphone-title">
+    <source src="https://brick-trails-cabin.vercel.app/cabin-racer/iphone/iphone.mp4" type="video/mp4">
+    <track kind="captions" src="/cabin-racer/iphone/captions.vtt" srclang="en" label="English">
+  </video>
+  <nav aria-label="iPhone setup">
+    <a href="https://brick-trails-cabin.vercel.app/cabin-racer/iphone/">Written steps</a>
+    <a class="open-game" href="https://cabin-racer.vercel.app/">Open game</a>
+  </nav>
+</dialog>
 <script>
 const poster = document.querySelector('.poster');
 function playTrailer(event) {
@@ -144,6 +160,24 @@ function playTrailer(event) {
 }
 poster.addEventListener('click', playTrailer);
 document.querySelector('.watch').addEventListener('click', playTrailer);
+
+const guideLink = document.querySelector('.iphone-guide');
+const guide = document.querySelector('.iphone-video');
+const guideVideo = guide.querySelector('video');
+guideLink.addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !guide.showModal) return;
+  event.preventDefault();
+  document.querySelector('.screen iframe')?.replaceWith(poster);
+  guideVideo.poster ||= guideVideo.dataset.poster;
+  guide.showModal();
+  guideVideo.play().catch(() => {
+    if (guide.open) guideVideo.focus();
+  });
+});
+guide.addEventListener('close', () => {
+  guideVideo.pause();
+  guideLink.focus({ preventScroll: true });
+});
 
 const shareBox = document.querySelector('.share');
 const shareStatus = shareBox.querySelector('[role=status]');
