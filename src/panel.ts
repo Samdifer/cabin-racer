@@ -18,12 +18,14 @@ export function mapPaper(whole: HTMLElement, bounds: () => Bounds, id: string, z
   let scale = 1, dragging: { x: number; y: number; left: number; top: number } | null = null;
   // Browsers may round a scroll position to whole pixels, which would lose slow panning and pull a smooth zoom to one side. This is the exact one, until something else scrolls.
   const at = { x: 0, y: 0 }, exact = (kept: number, now: number) => Math.abs(kept - now) < 1 ? kept : now;
-  const scroll = (x: number, y: number) => { paper.scrollLeft = at.x = x; paper.scrollTop = at.y = y; };
+  let anchor: ResizeObserver | undefined;
+  const unpin = () => { anchor?.disconnect(); anchor = undefined; };
+  const pan = (x: number, y: number) => { unpin(); paper.scrollLeft = at.x = x; paper.scrollTop = at.y = y; };
   const zoom = (next: number, x = paper.clientWidth / 2, y = paper.clientHeight / 2) => {
     const u = (exact(at.x, paper.scrollLeft) + x) / scale, v = (exact(at.y, paper.scrollTop) + y) / scale;
     scale = clamp(next, 1, 6);
     whole.style.width = whole.style.height = 100 * scale + "%";
-    scroll(u * scale - x, v * scale - y);
+    pan(u * scale - x, v * scale - y);
     paper.classList.toggle("zoomed", scale > 1);
     smaller.toggleAttribute("disabled", scale === 1);
     larger.toggleAttribute("disabled", scale === 6);
@@ -31,9 +33,16 @@ export function mapPaper(whole: HTMLElement, bounds: () => Bounds, id: string, z
   };
   const show = (x: number, z: number, k: number) => {
     zoom(k);
-    const b = bounds(), ratio = Math.min(paper.clientWidth / b.width, paper.clientHeight / b.depth);
-    paper.scrollLeft = paper.clientWidth * (scale - 1) / 2 + (x - b.x - b.width / 2) * ratio * scale;
-    paper.scrollTop = paper.clientHeight * (scale - 1) / 2 + (z - b.z - b.depth / 2) * ratio * scale;
+    const center = () => {
+      const b = bounds(), ratio = Math.min(paper.clientWidth / b.width, paper.clientHeight / b.depth);
+      paper.scrollLeft = at.x = paper.clientWidth * (scale - 1) / 2 + (x - b.x - b.width / 2) * ratio * scale;
+      paper.scrollTop = at.y = paper.clientHeight * (scale - 1) / 2 + (z - b.z - b.depth / 2) * ratio * scale;
+    };
+    center();
+    if (typeof ResizeObserver !== "undefined") {
+      anchor = new ResizeObserver(center);
+      anchor.observe(paper);
+    }
   };
   paper.addEventListener("wheel", e => {
     e.preventDefault();
@@ -46,18 +55,17 @@ export function mapPaper(whole: HTMLElement, bounds: () => Bounds, id: string, z
   });
   paper.addEventListener("pointermove", e => {
     if (!dragging) return;
-    paper.scrollLeft = dragging.left + dragging.x - e.clientX;
-    paper.scrollTop = dragging.top + dragging.y - e.clientY;
+    pan(dragging.left + dragging.x - e.clientX, dragging.top + dragging.y - e.clientY);
   });
   paper.addEventListener("lostpointercapture", () => { dragging = null; });
   const pad: Pick<Pane, "stick" | "zoom"> = {
     stick: (x, y, dt) => {
       const step = dt * Math.max(800, paper.clientWidth);
-      scroll(exact(at.x, paper.scrollLeft) + x * step, exact(at.y, paper.scrollTop) + y * step);
+      pan(exact(at.x, paper.scrollLeft) + x * step, exact(at.y, paper.scrollTop) + y * step);
     },
     zoom: (by, dt) => zoom(scale * Math.exp(by * dt * 1.5)),
   };
-  return { paper, larger, smaller, fit, zoom, show, pad };
+  return { paper, larger, smaller, fit, zoom, show, pad, pan, unpin };
 }
 
 interface Guide { destination?: Destination }
@@ -105,7 +113,7 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
   let page: Page = "map", next = 0, seen = "", told = "", scale = 1, release = () => {};
   const canvas = el("canvas", { class: "whole", role: "img", "aria-label": "Live map" }) as HTMLCanvasElement;
   const arrows = ([["left", "←", -1, 0], ["up", "↑", 0, -1], ["down", "↓", 0, 1], ["right", "→", 1, 0]] as const).map(([name, text, x, y]) =>
-    el("button", { id: id + name, "aria-label": `Move the map ${name}`, click: () => { paper.scrollLeft += x * paper.clientWidth * .3; paper.scrollTop += y * paper.clientHeight * .3; } }, text));
+    el("button", { id: id + name, "aria-label": `Move the map ${name}`, click: () => chart.pan(paper.scrollLeft + x * paper.clientWidth * .3, paper.scrollTop + y * paper.clientHeight * .3) }, text));
   const chart = mapPaper(canvas, () => o.map.bounds, id, k => { scale = k; for (const a of arrows) a.toggleAttribute("disabled", k === 1); }), { paper } = chart;
   const body = el("div", { class: "rider-bag" }), keys = el("p", { class: "rider-keys" });
   const find = el("button", { id: id + "find", click: () => { const { x, z } = o.at(); chart.show(x, z, Math.max(scale, 2.5)); } }, "Find me");
@@ -116,7 +124,7 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
   const say = (news = "") => { live.textContent = news || "Game live"; live.classList.toggle("news", !!news); };
   const owned = () => { const p = bag.book.packs[o.seat]; return p.owned ?? p.rod; };
   let rods = owned();
-  const close = () => { release(); root.remove(); canvas.width = 0; o.closed(); };
+  const close = () => { chart.unpin(); release(); root.remove(); canvas.width = 0; o.closed(); };
   const root = el("section", { class: "rider-panel", "data-seat": o.seat, "aria-label": `Map, inventory and jobs for ${o.name}, player ${o.seat + 1}`, /* A click must not take the page's focus, or the other rider's keys would press this button. */ mousedown: e => e.preventDefault() },
     el("div", { class: "rider-bar" }, el("strong", {}, who), o.name === `Player ${o.seat + 1}` ? null : el("span", { class: "rider-name" }, o.name), live, ...tabs.map(t => t.e),
       el("button", { class: "back", id: id + "close", click: close }, "Close")),

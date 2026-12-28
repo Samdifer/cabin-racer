@@ -121,6 +121,7 @@ const audio = new Audio3(song => { station(song); if (!song || (players.length &
 audio.tune(set.radio);
 controls.want = set.controls;
 let atlas: HTMLElement | null = null;
+const riderPanels: (RiderPanel | null)[] = [null, null];
 let duo: Setup | null = null;
 window.addEventListener("keydown", wake, { once: true, capture: true });
 ui.addEventListener("focusin", e => {
@@ -765,7 +766,6 @@ function readBoard(i: number) {
   if (live()) return openMap(i, "jobs"); if (sheet) return; bankScores(); shut(); audio.cue("click"); ui.querySelector(".tune")?.remove(); paused = true; controls.playing = false; controls.clear(); audio.pause(true);
   sheet = jobSheet(logbook, set, resume); ui.append(sheet); sheet.querySelector<HTMLElement>("button:enabled")?.focus();
 }
-const riderPanels: (RiderPanel | null)[] = [null, null];
 function live() { return players.length === 2 && controls.playing; }
 function shut() { for (const p of riderPanels) p?.close(); }
 function openMap(i?: number, first?: MapPage) {
@@ -801,6 +801,7 @@ function chart() {
   whole.replaceWith(origin);
   const close = () => {
     ui.querySelector<HTMLElement>(".logbook .back")?.click();
+    unpin();
     whole.style.removeProperty("width"); whole.style.removeProperty("height");
     origin.replaceWith(whole);
     atlas?.remove(); atlas = null;
@@ -813,7 +814,7 @@ function chart() {
   const exit = el("button", { class: "back main", id: "close-map", click: close }, "Close map");
   const tabs = journals();
   tabs.querySelectorAll("button").forEach(b => b.id = "map-" + b.id);
-  const { paper, larger, smaller, fit, zoom, show, pad } = mapPaper(whole, () => mode==="menu" ? postcards.bounds : map.bounds, "map-", k => atlas?.classList.toggle("expanded",k>1));
+  const { paper, larger, smaller, fit, zoom, show, pad, unpin } = mapPaper(whole, () => mode==="menu" ? postcards.bounds : map.bounds, "map-", k => atlas?.classList.toggle("expanded",k>1));
   const region=(name:string,x:number,z:number,k:number)=>el("button",{click:()=>show(x,z,k)},name);
   const key=(mode==="menu" ? set.track : level.id)==="real" ? el("aside",{class:"map-key"},
     el("h3",{},"Steamboat Lake"),el("b",{},ROUTES[mode === "menu" ? set.route : level.route ?? set.route]),
