@@ -8,6 +8,8 @@ Race snowmobiles around Steamboat Lake, Colorado. Start with **Quick Play** for 
 
 The game runs in a WebGL 2 browser. Play on a keyboard, a PS5 controller, an iPhone or an iPad. The [online game](https://cabin-racer.vercel.app/) has global leaderboards. Local builds save progress in your browser.
 
+In **Whole Valley Realistic**, pick a **Free ride start** at the cabin, [Sand Mountain](https://cabin-racer.vercel.app/?enter=ride&start=sand#real) or [Steamboat Lake Outpost](https://cabin-racer.vercel.app/?enter=ride&start=slo#real). Ride the western trails through Mill Creek, or park at SLO and walk into the store and restaurant. Open the map and choose **Guide to** for a direction and distance.
+
 ## Build and play
 
 Install [Bun](https://bun.sh/), then run these commands from the project root.
@@ -30,6 +32,8 @@ The commercial score and radio tracks stay in the hosted edition. The game build
 | Steer | Left stick | A / D | Left thumb |
 | Boost | Cross | Left Shift or C | Boost |
 | Drift or roll | Circle or R1 | Space | Drift |
+
+On a phone, place your left thumb in the steering area. Slide a little for small corrections and farther for tight turns. Return to where you touched down or lift your thumb to go straight.
 
 See the [full controls](GUIDE.md#controls) for two players, skiing, flight and duels. **Ride school** teaches the basics on the snow.
 

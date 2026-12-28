@@ -3,6 +3,7 @@ import { Build } from "./build";
 import type { Spot } from "./extras";
 import { spruce, TREES } from "./folk";
 import { plastic } from "./light";
+import { GROVES } from "./outing";
 import { glowMat } from "./props";
 import { Cabin } from "./cabin";
 import type { Circle } from "./sim";
@@ -25,15 +26,43 @@ export interface Goal { text: string; x: number; y: number; z: number; /** Neare
 
 /** The mission of the free ride: fetch the perfect Christmas tree and decorate it. Everybody works on the same tree. What happens goes out through `news`; words, sounds and points are not its business. */
 export class TreeHunt {
-  readonly group = new THREE.Group(); readonly solid: Circle; step: Step = "ask"; kind = 0; cut = 0; hung = 0; /** Who has it: on the sled, or on the shoulder. */ who = -1; news: (n: News, by: number) => void = () => {};
+  readonly group = new THREE.Group(); readonly solids: Circle[]; step: Step = "ask"; kind = 0; cut = 0; hung = 0; /** Who has it: on the sled, or on the shoulder. */ who = -1; news: (n: News, by: number) => void = () => {};
   private trees = TREES.map((_, k) => spruce(k, SIZE)); private balls = TREES.map((_, k) => ornaments(k)); private star: THREE.Mesh; private bulbs: THREE.Mesh[]; private saw: THREE.Mesh; private ray = shaft(); private base = new THREE.Vector3(); private tip = new THREE.Vector3(); private fall = 0; private away = 0; private seen = false; private near = false; private UP = new THREE.Vector3(0, 1, 0); private dir = new THREE.Vector3();
-  constructor(private w: World, private samples: Spot[], readonly santa: Spot, readonly target: Spot, private floor: number) {
-    /* Sleds add their own width, so nothing in the way is less than nothing. */ this.solid = { ...target, r: -9 }; this.star = new THREE.Mesh(starShape(), glowMat(0xffc640, 2.6)); this.star.scale.setScalar(1.8); this.saw = new THREE.Mesh(new Build().box(0.75, 0, 0, 1.3, 0.22, 0.04, 0xc9d2dd, false).box(0, -0.04, 0, 0.34, 0.32, 0.12, 0xc4161f).geometry(), plastic());
+  constructor(private w: World, private samples: Spot[], readonly santa: Spot, private site: Spot, private floor: number) {
+    this.solids = (w.level.route ? GROVES : [site]).map(({ x, z }) => ({ x, z, r: -9 }));
+    if (w.level.route) {
+      const tag = new Build().bar([-1, 0, 0], [0, -1.5, 0], .55, .55, 0xffffff).bar([0, -1.5, 0], [1, 0, 0], .55, .55, 0xffffff);
+      const badge = tag.geometry(), blue = glowMat(0x428cff, 1.5);
+      for (const {x,z} of GROVES) {
+        const mark = new THREE.Mesh(badge, blue);
+        mark.position.set(x, height(w, x, z) + 12, z);
+        this.tags.push(mark);
+        this.group.add(mark);
+      }
+    }
+    this.star = new THREE.Mesh(starShape(), glowMat(0xffc640, 2.6)); this.star.scale.setScalar(1.8); this.saw = new THREE.Mesh(new Build().box(0.75, 0, 0, 1.3, 0.22, 0.04, 0xc9d2dd, false).box(0, -0.04, 0, 0.34, 0.32, 0.12, 0xc4161f).geometry(), plastic());
     this.bulbs = COLORS.slice(0, 3).map((c, k) => { const b = new Build(); for (let i = k; i < 42; i += 3) { const t = i / 42, a = i * 0.9, r = 2.5 * (1 - 0.86 * t); b.box(Math.cos(a) * r, 1.9 + t * 9.4, Math.sin(a) * r, 0.24, 0.24, 0.24, 0xffffff); } return new THREE.Mesh(b.geometry(), glowMat([0xff5040, 0xffc640, 0x50a0ff][k], 2.4)); });
     this.trees.forEach((t, k) => t.add(this.balls[k])); this.group.add(...this.trees, this.star, this.saw, this.ray, ...this.bulbs); this.reset();
   }
   reset() { this.step = "ask"; this.kind = 0; this.cut = this.hung = this.fall = 0; this.who = -1; this.seen = this.near = false; this.stand(); }
-  private stand() { this.base.set(this.target.x, height(this.w, this.target.x, this.target.z), this.target.z); this.tip.copy(this.base); }
+  private tags: THREE.Mesh[] = [];
+  get target() { return this.w.level.route ? GROVES[this.kind] : this.site; }
+  private stand() {
+    const { x, z } = this.target;
+    this.base.set(x, height(this.w, x, z), z);
+    this.tip.copy(this.base);
+    this.seen = false;
+    for (const [k, s] of this.solids.entries()) {
+      s.r = this.w.level.route || this.step === "saw" ? 1.6 : -9;
+      if (this.w.level.route) {
+        const t = this.trees[k], type = TREES[k];
+        t.position.set(s.x, height(this.w, s.x, s.z), s.z);
+        t.scale.set(type.wide * SIZE, type.high * SIZE, type.wide * SIZE);
+        t.quaternion.identity();
+        this.balls[k].visible = false;
+      }
+    }
+  }
   private tell(n: News, by: number) { this.news(n, by); }
   private from(p: Spot, q: Spot = this.base) { return Math.hypot(p.x - q.x, p.z - q.z); }
   /** Middle of a tree that lies on the ground. */
@@ -44,7 +73,14 @@ export class TreeHunt {
   /** What this player could do for the tree here and now. */
   offer(i: number, p: Who): { text: string; act: () => void } | null {
     const at = p.riding ? p.sled : p, slow = !p.riding || p.speed < 5; if (!slow) return null;
-    if (p.free && (this.step === "ask" || (this.step === "saw" && !this.cut))) { const far = this.samples.map(s => this.from(p, s)), low = Math.min(...far), k = low < 3.2 ? far.indexOf(low) : -1; if (k >= 0 && (this.step === "ask" || k !== this.kind)) return { text: `Take the ${TREES[k].name}`, act: () => { this.kind = k; this.step = "saw"; this.tell("picked", i); } }; }
+    if (p.free && (this.step === "ask" || (this.step === "saw" && !this.cut))) {
+      const far = this.samples.map(s => this.from(p, s)), low = Math.min(...far);
+      const k = low < 3.2 ? far.indexOf(low) : this.w.level.route ? GROVES.findIndex(s => this.from(p, s) < SAW) : -1;
+      if (k >= 0 && (this.step === "ask" || k !== this.kind)) return {
+        text: `Take the ${TREES[k].name}`,
+        act: () => { this.kind = k; this.step = "saw"; this.stand(); this.tell("picked", i); },
+      };
+    }
     if (this.step === "saw" && p.free && this.from(p) < SAW) return { text: "Saw", act: () => this.pull(i, p) };
     if (this.step === "down" && this.fall >= 1 && this.from(at, this.mid) < 8 && this.from(p.sled, this.mid) < 12) return { text: "Strap the tree to your sled", act: () => { this.step = "haul"; this.who = i; this.near = false; this.tell("strapped", i); } };
     if (this.step === "haul" && this.home && p.free && this.from(p, this.mid) < 7) return { text: "Carry the tree inside", act: () => { this.step = "carry"; this.who = i; this.tell("lifted", i); } };
@@ -78,10 +114,11 @@ export class TreeHunt {
     }
     if (this.step === "carry" && p) { const fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw); dir.set(fx, 0.16, fz).normalize(); base.set(p.x - fx * LONG * 0.42 - fz * 0.9, p.y + 2.1, p.z - fz * LONG * 0.42 + fx * 0.9); tip.copy(base).addScaledVector(dir, LONG); }
     if (this.step === "trim" || this.step === "done") base.set(CORNER.x, this.floor + CORNER.y, CORNER.z);
-    this.trees.forEach((t, k) => { t.visible = k === this.kind; if (k !== this.kind) return; const net = this.step === "haul" || this.step === "carry" ? NET : 1, T = TREES[k]; t.scale.set(T.wide * SIZE * net, T.high * SIZE, T.wide * SIZE * net); t.position.copy(base); t.quaternion.setFromUnitVectors(this.UP, dir); if (this.step === "saw" && this.cut) t.rotation.z += Math.sin(clock * 40) * 0.006; const b = this.balls[k], all = b.geometry.index?.count ?? 0; b.geometry.setDrawRange(0, (all / HANG) * this.hung); b.visible = this.hung > 0; });
+    this.tags.forEach((m,k) => { m.visible = this.step === "ask" || (this.step === "saw" && !this.cut && k !== this.kind); m.rotation.y = clock * 1.5; });
+    this.trees.forEach((t, k) => { t.visible = !!this.w.level.route || k === this.kind; if (k !== this.kind) return; const net = this.step === "haul" || this.step === "carry" ? NET : 1, T = TREES[k]; t.scale.set(T.wide * SIZE * net, T.high * SIZE, T.wide * SIZE * net); t.position.copy(base); t.quaternion.setFromUnitVectors(this.UP, dir); if (this.step === "saw" && this.cut) t.rotation.z += Math.sin(clock * 40) * 0.006; const b = this.balls[k], all = b.geometry.index?.count ?? 0; b.geometry.setDrawRange(0, (all / HANG) * this.hung); b.visible = this.hung > 0; });
     const T = TREES[this.kind], done = this.step === "done"; this.star.visible = done; this.star.position.set(base.x, base.y + 12.5 * SIZE * T.high, base.z); this.star.rotation.y = clock * 0.8; this.bulbs.forEach((b, k) => { b.visible = done && Math.sin(clock * 2.6 + k * 2.1) > -0.6; b.position.copy(base); b.scale.set(T.wide * SIZE, T.high * SIZE, T.wide * SIZE); });
     const by = all.find(q => q.free && this.from(q) < SAW); this.saw.visible = this.step === "saw" && !!by; if (by) { const a = Math.atan2(by.z - base.z, by.x - base.x), out = 1.7 + Math.sin(this.cut * PULLS * Math.PI) * 0.25; this.slide += (out - this.slide) * damp(18, dt); this.saw.position.set(base.x + Math.cos(a) * this.slide, base.y + 0.3, base.z + Math.sin(a) * this.slide); this.saw.rotation.y = Math.PI - a; }
-    this.ray.visible = this.step === "saw" || this.step === "down"; this.ray.position.set(base.x, base.y, base.z); this.ray.rotation.y = clock * 0.3; this.solid.r = this.step === "saw" ? 1.6 : -9;
+    this.ray.visible = this.step === "saw" || this.step === "down"; this.ray.position.set(base.x, base.y, base.z); this.ray.rotation.y = clock * 0.3; this.solids[this.w.level.route ? this.kind : 0].r = this.step === "saw" || (this.w.level.route && this.step === "ask") ? 1.6 : -9;
   }
   private slide = 1.7;
   /** The straps give: the tree lies where the sled was, and can be strapped on again. */

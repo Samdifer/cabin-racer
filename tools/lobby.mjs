@@ -57,6 +57,31 @@ try {
   assert(await p.evaluate(s=>performance.timeOrigin===s&&!window.cabinRacer&&proof.decodes===0,sample.start));
   if(phone){
     await p.setViewportSize({width:390,height:844}); await shot("portrait");
+    await track("real");
+    await p.keyboard.press("m");
+    const paper = p.locator("#map-screen .map-paper");
+    const offset = () => paper.evaluate(e => [e.scrollLeft, e.scrollTop]);
+    for (const [stop, width, height] of [["slo",932,430],["sand",390,844]]) {
+      const pin = p.locator("#map-" + stop);
+      const before = await offset();
+      await pin.tap();
+      await p.waitForFunction(([x,y]) => {
+        const chart = document.querySelector("#map-screen .map-paper");
+        return chart.scrollLeft !== x || chart.scrollTop !== y;
+      }, before);
+      await p.setViewportSize({width,height});
+      await p.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await shot("rotated-" + stop);
+      const turned = await offset();
+      await pin.click();
+      const centered = await offset();
+      assert(turned.every((v,i) => Math.abs(v - centered[i]) < 2), stop + " moved after rotation");
+    }
+    await p.click("#close-map");
+    await shot("real-portrait");
+    const start = await p.locator("#go-ride").boundingBox();
+    assert(start && start.y >= 0 && start.y + start.height <= 844, "Free ride below the fold");
+    await track("quay");
     await p.setViewportSize({width:932,height:430});
   }
   if(process.env.MENU_ONLY)process.exitCode=0;

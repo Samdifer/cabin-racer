@@ -14,33 +14,58 @@ export const shared = { landCell: { value: CELL }, tLand: { value: null as THREE
 /** r = ground kind (+128 where the trail lies), g = hill shadow, b = tree shadow, a = openness. */
 export function bakeLand(w: World) {
   const { cols, rows, x0, z0, cell: CELL } = w, M = cols / 2, D = rows / 2; setSun(w.level.sun); shared.landCell.value = w.cell; shared.clear.value = w.level.clear; shared.field.value.set(x0, z0, cols * CELL, rows * CELL);
-  const low = new Float32Array(M * D), data = new Uint8Array(cols * rows * 4), sun = new Float32Array(M * D);
+  const low = new Float32Array(M * D), data = new Uint8Array(cols * rows * 4), tmp = new Float32Array(M * D);
   for (let j = 0; j < D; j++) for (let i = 0; i < M; i++) { const o = j * 2 * cols + i * 2; low[j * M + i] = (w.h[o] + w.h[o + 1] + w.h[o + cols] + w.h[o + cols + 1]) / 4; }
   const flat = Math.hypot(SUN.x, SUN.z), sx = SUN.x / flat, sz = SUN.z / flat, rise = SUN.y / flat, cell = CELL * 2;
+  const steps = 46, dx = new Int32Array(steps), dz = new Int32Array(steps);
+  const ray = new Float64Array(steps), penumbra = new Float64Array(steps);
+  for (let d = 2, k = 0; k < steps; k++, d += 1 + k * .16) {
+    dx[k] = Math.round(sx * d); dz[k] = Math.round(sz * d);
+    ray[k] = d * cell * rise; penumbra[k] = 1 + d * cell * .03;
+  }
   for (let j = 0; j < D; j++) for (let i = 0; i < M; i++) {
     const y = low[j * M + i]; let open = 1;
-    for (let d = 2, k = 0; k < 46; k++, d += 1 + k * 0.16) {
-      const a = Math.round(i + sx * d), b = Math.round(j + sz * d); if (a < 0 || b < 0 || a >= M || b >= D) break;
-      open = Math.min(open, 0.5 + (y + d * cell * rise + 1 - low[b * M + a]) / (1 + d * cell * 0.03)); if (open <= 0) break;
+    for (let k = 0; k < steps; k++) {
+      const a = i + dx[k], b = j + dz[k];
+      if (a < 0 || b < 0 || a >= M || b >= D) break;
+      open = Math.min(open, .5 + (y + ray[k] + 1 - low[b * M + a]) / penumbra[k]);
+      if (open <= 0) break;
     }
-    sun[j * M + i] = clamp(open, 0, 1);
+    const o = (j * cols + i) * 8 + 1, next = o + cols * 4;
+    data[o] = data[o + 4] = data[next] = data[next + 4] = Math.fround(Math.max(0, open)) * 255;
   }
-  const wide = low.slice(), tmp = new Float32Array(M * D);
-  for (let p = 0; p < 2; p++) for (const [src, dst, step] of [[wide, tmp, 1], [tmp, wide, M]] as const) { for (let o = 0; o < M * D; o++) { let s = 0; for (let k = -4; k <= 4; k++) s += src[clamp(o + k * step, 0, M * D - 1)]; dst[o] = s / 9; } }
-  const shade = new Uint8Array(cols * rows).fill(255), T = w.trees;
+  for (let p = 0; p < 2; p++) {
+    blurLine(low, tmp, 1);
+    blurLine(tmp, low, M);
+  }
+  for (let j = 0, o = 0; j < rows; j++) for (let i = 0; i < cols; i++, o++) {
+    const m = (j >> 1) * M + (i >> 1);
+    data[o * 4] = w.kind[o];
+    data[o * 4 + 2] = 255;
+    data[o * 4 + 3] = clamp(1 - (low[m] - w.h[o]) * .07, .35, 1) * 255;
+  }
+  const T = w.trees;
   for (let t = 0; t < T.n; t++) {
     const tall = T.size[t] * (T.kind[t] ? 7 : 11), L = tall / rise, r0 = T.size[t] * (T.kind[t] ? 0.9 : 1.9);
     for (let d = 0; d < L; d += CELL) {
       const x = T.x[t] - sx * d, z = T.z[t] - sz * d, r = Math.max(0.9, r0 * (1 - d / L));
-      for (let b = -r; b <= r; b += CELL) for (let a = -r; a <= r; a += CELL) { const i = Math.floor((x + a - x0) / CELL), j = Math.floor((z + b - z0) / CELL); if (i >= 0 && j >= 0 && i < cols && j < rows) { const o = j * cols + i; shade[o] = Math.min(shade[o], T.kind[t] ? 170 : 60); } }
+      for (let b = -r; b <= r; b += CELL) for (let a = -r; a <= r; a += CELL) { const i = Math.floor((x + a - x0) / CELL), j = Math.floor((z + b - z0) / CELL); if (i >= 0 && j >= 0 && i < cols && j < rows) { const o = (j * cols + i) * 4 + 2; data[o] = Math.min(data[o], T.kind[t] ? 170 : 60); } }
     }
-  }
-  for (let j = 0, o = 0; j < rows; j++) for (let i = 0; i < cols; i++, o++) {
-    const m = Math.floor(j / 2) * M + Math.floor(i / 2); data[o * 4] = w.kind[o]; data[o * 4 + 1] = sun[m] * 255; data[o * 4 + 2] = shade[o];
-    data[o * 4 + 3] = clamp(1 - (wide[m] - w.h[o]) * 0.07, 0.35, 1) * 255;
   }
   const t = new THREE.DataTexture(data, cols, rows, THREE.RGBAFormat, THREE.UnsignedByteType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; shared.tLand.value = t;
   return t;
+}
+
+function blurLine(src: Float32Array, dst: Float32Array, step: number) {
+  const end = src.length - 1;
+  for (let i = 0; i < step; i++) {
+    let sum = 0;
+    for (let k = -4; k <= 4; k++) sum += src[clamp(i + k * step, 0, end)];
+    for (let o = i; o <= end; o += step) {
+      dst[o] = sum / 9;
+      sum += src[Math.min(end, o + 5 * step)] - src[Math.max(0, o - 4 * step)];
+    }
+  }
 }
 
 export const LAMP = /* glsl */ `

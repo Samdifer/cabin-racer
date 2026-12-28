@@ -103,3 +103,24 @@ test("a phone without two controllers has no split screen and no PvP", () => {
   const g = lobby({ players: 2 }, { coarse: true, pads: 1 }); expect(g.has(...PLAY)).toEqual(PLAY); expect(g.has("go-pvp", "players-1", "players-2")).toEqual([]); expect(g.s.players).toBe(1);
   g.d.pads = 2; riderRenamed(); expect(g.has("go-pvp", "players-2")).toEqual(["go-pvp", "players-2"]);
 });
+
+test("a Free ride start belongs to Whole Valley Realistic and leaves the race choice alone", () => {
+  for (const device of [{coarse:false}, {coarse:true}]) {
+    const g = lobby({track:"real"}, device);
+    expect(g.get("start-cabin")?.checked).toBe(true);
+    for (const route of ["circuit","road","trail"] as const) {
+      g.pick("route-" + route);
+      for (const [id, label] of [["sand","Sand Mountain"],["slo","SLO Outpost"]] as const) {
+        g.pick("start-" + id);
+        expect(focus?.id).toBe("start-" + id);
+        expect(g.text("go-ride")).toContain(label);
+        expect(restore({settings:g.s}).settings.realStart).toBe(id);
+        expect(g.s.route).toBe(route);
+      }
+    }
+    g.pick("track-valley");
+    expect(g.has("start-slo", "start-sand")).toEqual([]);
+    expect(g.text("go-ride")).toBe("Free ride");
+  }
+  expect(restore({settings:{realStart:"bad"}}).settings.realStart).toBe("cabin");
+});
