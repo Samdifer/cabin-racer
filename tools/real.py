@@ -143,6 +143,7 @@ def sample(d,x,n):
     return nd.map_coordinates(a,np.broadcast_arrays((n0-n)/dn-.5,(x-x0)/dx-.5),order=1,mode="nearest")
 lake=dem(R/'dem/rect.tif')
 far=[dem(f) for f in (R/'dem').glob('far-*.tif')]
+sand=dem(LIVE/'geo/raw/sand/dem-near.tif')
 sky=dem(LIVE/'geo/raw/hahns/dem-far.tif')
 def elevations(x,n):
     out=sample(sky,x,n[:,None])
@@ -153,14 +154,17 @@ def elevations(x,n):
         if vx.any() and vy.any():
             z=sample(d,x[vx],n[vy][:,None])
             out[np.ix_(vy,vx)]=np.where(np.isfinite(z),z,out[np.ix_(vy,vx)])
-    a,left,top,dx,dn=lake
+    blend(out,lake,x,n,65)
+    blend(out,sand,x,n,85)
+    assert np.isfinite(out).all()
+    return out-LAKE
+def blend(out,survey,x,n,feather):
+    a,left,top,dx,dn=survey
     mx=np.minimum(x-left,left+dx*a.shape[1]-x)
     my=np.minimum(top-n,n-top+dn*a.shape[0])
     vx,vy=mx>0,my>0
-    w=(np.minimum(mx[vx],my[vy,None])/65).clip(0,1)
-    out[np.ix_(vy,vx)]+=w*(sample(lake,x[vx],n[vy,None])-out[np.ix_(vy,vx)])
-    assert np.isfinite(out).all()
-    return out-LAKE
+    w=(np.minimum(mx[vx],my[vy,None])/feather).clip(0,1)
+    out[np.ix_(vy,vx)]+=w*(sample(survey,x[vx],n[vy,None])-out[np.ix_(vy,vx)])
 x,n=X0+np.arange(NX)*STEP,-Z0-np.arange(NZ)*STEP
 land=elevations(x,n)
 level=nd.binary_opening((land<.14)&(land>-.62),iterations=2)
@@ -173,33 +177,35 @@ i,j=np.unravel_index(land.argmax(),land.shape)
 print("high point",x[j],n[i],land[i,j]+LAKE)
 assert math.hypot(x[j]-3916,n[i]-6415)<50
 fx=(np.arange(512)-255.5)*48.05
-skyline=elevations(CX+fx,CN-fx)
 ix=np.rint((np.arange(COLS)+.5)*CELL/STEP).astype(int)
 iz=np.rint((np.arange(ROWS)+.5)*CELL/STEP).astype(int)
 mask=wet[np.ix_(iz,ix)]
 # Read crown centres from the aerial. Beyond its edge, use seeded stands and leave the summit bare.
 rng=np.random.default_rng(62)
-aerial=Image.open(R/'aerial/rect.png').convert('RGB')
-aw,ah=aerial.size
-trees=[]
-for top in range(0,ah,512):
-    bottom=min(ah,top+512);pad=max(0,top-24)
-    rgb=np.asarray(aerial.crop((0,pad,aw,min(ah,bottom+24))),dtype='f4')
+def canopy(rgb,west,north):
     r,g,b=[nd.gaussian_filter(rgb[:,:,c],1.4) for c in range(3)]
     lum=.3*r+.59*g+.11*b
     dark=np.clip((58-lum)/30,0,1)
     leaf=np.clip((g-r-6)/16,0,1)*np.clip((lum-52)/20,0,1)*np.clip((92-lum)/20,0,1)
     score=np.maximum(dark,leaf*.55)+rng.random(lum.shape,dtype='f4')*.12
     y0,x0=np.nonzero((score==nd.maximum_filter(score,10))&(score>.42))
-    take=(pad+y0>=top)&(pad+y0<bottom)
-    y0,x0=y0[take],x0[take]
-    trees.append(np.column_stack([x0-3320+.5,5140.8-pad-y0-.5,(leaf[y0,x0]*.55>dark[y0,x0]).astype(int),np.minimum(255,score[y0,x0]*200)]))
+    return np.column_stack([west+x0+.5,north-y0-.5,(leaf[y0,x0]*.55>dark[y0,x0]).astype(int),np.minimum(255,score[y0,x0]*200)])
+aerial=Image.open(R/'aerial/rect.png').convert('RGB')
+aw,ah=aerial.size
+trees=[]
+for top in range(0,ah,512):
+    bottom=min(ah,top+512);pad=max(0,top-24)
+    rgb=np.asarray(aerial.crop((0,pad,aw,min(ah,bottom+24))),dtype='f4')
+    crowns=canopy(rgb,-3320,5140.8-pad)
+    off=5140.8-crowns[:,1]
+    trees.append(crowns[(off>=top)&(off<bottom)])
 aerial.close()
 tx=rng.uniform(X0,X0+COLS*CELL,490000);tn=rng.uniform(-Z0-ROWS*CELL,-Z0,490000)
 cover=nd.gaussian_filter(rng.random((NZ//20+1,NX//20+1)),1)
 inside=((tx>aw-3320)|(tn>5140)|(tn<5141-ah))&(cover[((-Z0-tn)/100).astype(int),((tx-X0)/100).astype(int)]>.457)
 trees.append(np.column_stack([tx[inside],tn[inside],rng.random(inside.sum())<.15,rng.uniform(40,236,inside.sum())]))
 T=np.concatenate(trees); del trees
+margin=T[(T[:,0]<=X0+15)&(T[:,1]<=5140.8)&(T[:,1]>=5140.8-ah)]
 tx,tn=T[:,:2].T; keep=(tx>X0+15)&(tx<X0+COLS*CELL-15)&(tn<-Z0-15)&(tn>-Z0-ROWS*CELL+15)&((np.abs(tx)>108)|(np.abs(tn)>90))
 T=T[keep]; tx,tn=T[:,:2].T
 ci=np.rint((tx-X0)/STEP).astype(int);cj=np.rint((-tn-Z0)/STEP).astype(int)
@@ -212,18 +218,94 @@ for x0,n0 in mountain['stations']:
     keep &= np.hypot(T[:,0]-x0,T[:,1]-n0)>22
 T=T[keep]
 T=T[np.lexsort((T[:,0],T[:,1]//64))]
-print(len(T),'trees')
+
+west_columns=1600
+west_m=west_columns*CELL
+extra=round(west_m/STEP)
+assert extra*STEP==west_m
+new_x=X0+np.arange(-extra,0)*STEP
+land=np.column_stack((elevations(new_x,n),land))
+mask=np.pad(mask,((0,0),(west_columns,0)))
+lake_grid_west=X0
+lake_grid_center=CX
+X0-=west_m
+CX-=west_m/2
+COLS+=west_columns
+NX+=extra
+skyline=elevations(CX+fx,CN-fx)
+
+road("Mill Creek",[
+    [-2716.1,-145.3],[-2736,-153],[-2870,-202],[-2944,-240],[-3020,-309],[-3072,-358],
+    [-3150,-364],[-3296,-359],[-3446,-367],[-3553,-327],[-3658,-298],[-3772,-291],
+    [-3866,-264],[-3929,-229],
+],6.8,'trail',10)
+road("Sand Mountain",[
+    [-3929,-229],[-4074,-99],[-4123,-72],[-4224,-54],[-4420,-132],
+    [-4501,-139],[-4640,-117],[-4725,-92],[-4812,-5],[-4848,114],[-4946,170],
+    [-5081,213],[-5367,298],[-5431,334],[-5593,303],[-5751,256],[-5846,248],
+    [-5874,231],[-5875,217],[-5858,188],[-5798,155],[-5756,153],[-5740,141],
+    [-5745,125],[-5868,119],[-5998,69],[-6138,9],
+    [-6192,-27],[-6276,-115],[-6327,-205],[-6348,-291],[-6333,-358],
+    [-6288,-393],[-6232,-420],[-6198,-460],[-6211,-530],[-6328,-648],[-6370,-736],
+    [-6363,-808],[-6268,-911],[-6184,-993],[-6180,-1124],[-6249,-1261],[-6285,-1360],
+    [-6250,-1486],[-6140,-1630],[-6110,-1740],[-6045,-1889],[-6015,-2032],[-6088,-2121],
+    [-6218,-2213],[-6277,-2302],[-6256,-2371],[-6250,-2490],[-6238,-2605],[-6220,-2709],
+    [-6210,-2760],[-6240,-2810],[-6230,-2840],[-6275,-2890],[-6300,-2930],[-6280,-2990],
+    [-6240,-3090],[-6220,-3140],[-6200,-3190],[-6160,-3250],[-6110,-3290],[-6090,-3320],
+    [-6020,-3370],[-5990,-3380],[-5950,-3358],
+],6.8,'trail',13)
+road("Aspen Bowl",[
+    [-3929,-229],[-3961,-218],[-3988,-223],[-4003,-237],[-4049,-357],
+    [-4206,-456],[-4375,-552],[-4600,-721],[-4656,-813],
+    [-4640,-955],[-4705,-1170],[-4830,-1220],[-4930,-1268],[-5031,-1400],[-5078,-1588],
+    [-5173,-1622],[-5332,-1611],[-5533,-1690],[-5755,-1765],[-5942,-1792],
+    [-5992,-1815],[-6024,-1846],[-6046,-1889],
+],5.8,'trail',13)
+
+rng=np.random.default_rng(42)
+tx=rng.uniform(X0+15,lake_grid_west+15,230000)
+tn=rng.uniform(-Z0-ROWS*CELL+15,-Z0-15,len(tx))
+site=json.loads((LIVE/'geo/raw/sand/site.json').read_text())
+sx,sn=(site['lon']-LON)*KX,(site['lat']-LAT)*KY
+cover=nd.gaussian_filter(rng.random((NZ//20+1,extra//20+2)),1)
+stands=nd.map_coordinates(cover,[(-Z0-tn)/100,(tx-X0)/100],order=1,mode='nearest')>.452
+stands&=(np.abs(tx-sx)>1024)|(np.abs(tn-sn)>1024)
+stands&=(tx < -3320)|(tn>5140)|(tn<5141-ah)
+fill=np.column_stack([tx[stands],tn[stands],rng.random(stands.sum())<.2,rng.uniform(40,230,stands.sum())])
+
+with Image.open(LIVE/'geo/raw/sand/aerial.png') as aerial:
+    woods=canopy(np.asarray(aerial.convert('RGB'),dtype='f4'),sx-1024,sn+1024)
+W=np.vstack((margin,woods,fill))
+W=W[(W[:,0]>X0+15)&(W[:,0]<lake_grid_west+15)&(W[:,1]<-Z0-15)&(W[:,1]>-Z0-ROWS*CELL+15)]
+elev=nd.map_coordinates(land,[(-Z0-W[:,1])/STEP,(W[:,0]-X0)/STEP],order=1)
+trails_west=[smooth(np.array(r['line']),1) for r in roads if min(p[0] for p in r['line'])<lake_grid_west+35]
+dist,_=cKDTree(np.concatenate(trails_west)).query(W[:,:2])
+keep=(dist>7.3)&(elev<750)&(rng.random(len(W))<np.interp(dist,[0,30,120,380,2400],[.92,.87,.55,.28,.10]))
+W=W[keep]
+T=np.vstack((T,W[np.lexsort((W[:,0],W[:,1]//64))]))
+print(len(T),'trees, including',len(W),'in the west')
+i,j=np.unravel_index(land.argmax(),land.shape)
+print('Sand Mountain',new_x[j],n[i],land[i,j]+LAKE)
+assert math.hypot(new_x[j]+5945,n[i]+3355)<25
+
 assert np.max(np.abs(T[:,:2]-[CX,CN]))*3<32767
-def packed(a):
+def packed(a,delta2=False):
     q=np.round((a+520)*16).astype('i4')
     assert q.min()>=0 and q.max()<65536
     d=np.diff(q,axis=1,prepend=0)
-    d[1:,0]=np.diff(q[:,0])
+    if delta2:
+        d=np.diff(d,axis=0,prepend=0)
+        assert np.max(np.abs(d))<32768
+        d=(d<<1)^(d>>31)
+    else:
+        d[1:,0]=np.diff(q[:,0])
     return np.concatenate([(d&255).astype('u1').ravel(),((d>>8)&255).astype('u1').ravel()])
-parts={'near':packed(land),'far':packed(skyline),'lake':np.packbits(mask),
-    'treePos':np.round((T[:,:2]-[CX,CN])*3).astype('<i2'),'treeKind':T[:,2].astype('u1'),'treeSize':T[:,3].astype('u1')}
+pos=np.round((T[:,:2]-[lake_grid_center,CN])*3)
+pos[:,0]+=round((lake_grid_center-CX)*3)
+parts={'near':packed(land,True),'far':packed(skyline),'lake':np.packbits(mask),
+    'treePos':pos.astype('<i2'),'treeKind':T[:,2].astype('u1'),'treeSize':T[:,3].astype('u1')}
 head=dict(site='Whole Valley Realistic',lake=0,iceAt=0,base=-520,nearScale=16,farScale=16,
-    grid=dict(cols=COLS,rows=ROWS,x0=X0,z0=Z0,step=STEP,nx=NX,nz=NZ,cell=CELL,treeScale=3),
+    grid=dict(cols=COLS,rows=ROWS,x0=X0,z0=Z0,step=STEP,nx=NX,nz=NZ,cell=CELL,treeScale=3,delta2=True),
     roads=roads,buildings=buildings,creek=[],parts={})
 blob=bytearray()
 for k,a in parts.items():

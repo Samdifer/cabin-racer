@@ -8,7 +8,7 @@ const poses = {
   sand:[[10,158,493,402,36,-243,60],[-365,83,215,-617,9,-170,64]],
   park:[[285,106,446,-48,0,19,52],[158,89,-163,-208,9,350,64]],
   valley:[[-368,520,840,1470,40,-1640,56],[3080,104,-1767,3510,8,-1913,48]],
-  real:[[2010,270,-2015,3360,50,-4150,50],[1994,115,-2370,1670,6,-1910,58]],
+  real:[[3506,14,-1832,3466,6,-1892,41],[2010,270,-2015,3360,50,-4150,50]],
 };
 /** Stills from a real race, `at` metres into the lap. The camera stands ahead, side and up from the sled, and looks at a point `aim` metres ahead of it and above it. */
 const rides = {
@@ -86,7 +86,7 @@ try {
       for(let i=0;i<2;i++) { await p.evaluate(()=>cabinRacer.advance(0)); await p.waitForTimeout(120); }
       await p.screenshot({path:shot,timeout:30000});
     } else {
-      await p.evaluate(()=>{const g=cabinRacer;g.start("ride");document.getElementById("ui").style.visibility="hidden";g.stage.scale=1});
+      await p.evaluate(()=>{const g=cabinRacer;g.start("ride",g.level.id==="real" ? "slo" : "cabin");document.getElementById("ui").style.visibility="hidden";g.stage.scale=1});
       for(const [i,params] of poses[id].entries()) {
         await p.evaluate(([x,h,z,a,b,c,fov])=>{
           const g=cabinRacer;

@@ -3,6 +3,7 @@ import { Controls } from "../src/input";
 import type { Loadout } from "../src/journal";
 import { DRINK, drinkCocoa, Logbook } from "../src/logbook";
 import { riderPanel } from "../src/panel";
+import type { Destination } from "../src/real";
 import { STARTERS } from "../src/rider";
 import { type Dot, Hud, Map2, type Settings } from "../src/ui";
 import type { World } from "../src/world";
@@ -50,7 +51,7 @@ function ride(viewOnly = false) {
   const set = { riders: STARTERS, players: 2, track: "valley" } as unknown as Settings;
   const carried = (i: number): Loadout => ({ balls: balls[i], logs: 0, tree: false, skis: ski.on, changeSkis: ski.ready ? () => { ski.on = !ski.on; ski.turns++; } : undefined, drink: sleds[i].drink, sip: () => { drinkCocoa(book.packs[i], sleds[i]); } });
   c.playing = true; c.plan(2);
-  const open = (seat: number) => { const host = new Bit("section"); page.append(host); const p = riderPanel({ seat, name: STARTERS[seat].name, color: "#fff", viewOnly, map: { bounds: { x: 0, z: 0, width: 1000, depth: 1000 }, live: player => { seen.push(player); } }, bag: { book, set, photo: () => new Bit("img") as unknown as HTMLImageElement, carried }, at: () => ({ x: 0, z: 0 }), kind: () => "pad", hint: () => "[Cross] Select", bind: pane => c.pane(seat, pane), closed: () => { shut.push(seat); } }, host as unknown as HTMLElement); frame(); return { p, root: p.root as unknown as Bit, get: (id: string) => host.querySelector(`#rider-${seat}-${id}`), lit: () => host.querySelectorAll(".seat-focus").map(e => e.id.replace(`rider-${seat}-`, "")).join() }; };
+  const open = (seat: number, guide?: { destination?: Destination }) => { const host = new Bit("section"); page.append(host); const p = riderPanel({ seat, real: !!guide, guide, name: STARTERS[seat].name, color: "#fff", viewOnly, map: { bounds: { x: 0, z: 0, width: 1000, depth: 1000 }, live: player => { seen.push(player); } }, bag: { book, set, photo: () => new Bit("img") as unknown as HTMLImageElement, carried }, at: () => ({ x: 0, z: 0 }), kind: () => "pad", hint: () => "[Cross] Select", bind: pane => c.pane(seat, pane), closed: () => { shut.push(seat); } }, host as unknown as HTMLElement); frame(); return { p, root: p.root as unknown as Bit, get: (id: string) => host.querySelector(`#rider-${seat}-${id}`), lit: () => host.querySelectorAll(".seat-focus").map(e => e.id.replace(`rider-${seat}-`, "")).join() }; };
   const frame = () => { c.plan(2); c.pollStart(); c.menus(.05); return [0, 1].map(i => c.read(i, .05)); };
   const pull = (pad: number, k: number, value: number) => { Object.assign(all[pad].buttons[k], { value, pressed: value > 0 }); };
   const press = (pad: number, ...keys: number[]) => all[pad].buttons.forEach((b, i) => { b.pressed = keys.includes(i); b.value = +b.pressed; });
@@ -162,4 +163,21 @@ test("each rider reads their own jobs while both go on riding", () => {
   const ids = page.all.map(e => e.id).filter(Boolean); expect(new Set(ids).size).toBe(ids.length);
   b.get("job-trout")!.click(); g.frame(); expect(b.get("job-trout")!.textContent).toContain("Deepwater rod"); expect(b.lit()).toBe("job-trout"); expect(a.get("job-trout")!.textContent).not.toContain("Deepwater rod");
   g.sleds[0].drink = 40; a.p.tick(60); a.p.tick(61); g.book.packs[0].jobs = { paid: ["race"] }; a.p.tick(62); expect(a.root.textContent).toContain("1 of 6 paid"); g.tap(0, 2); expect(a.root.attrs.get("data-page")).toBe("map"); expect(b.root.attrs.get("data-page")).toBe("jobs");
+});
+
+test("each live valley map follows its own guide, including arrival while open", () => {
+  const game = ride(), left: { destination?: Destination } = {}, right: { destination?: Destination } = {};
+  const a = game.open(0, left), b = game.open(1, right);
+  a.get("sand")!.click(); b.get("slo")!.click();
+  expect(left.destination).toBe("sand");
+  expect(right.destination).toBe("slo");
+  expect(a.get("sand")!.attrs.get("aria-pressed")).toBe("true");
+  a.get("fork")!.click();
+  expect(a.get("sand")!.attrs.get("aria-pressed")).toBe("false");
+  expect(left.destination).toBe("fork");
+  a.get("fork")!.click();
+  expect(left.destination).toBeUndefined();
+  right.destination = undefined;
+  b.p.tick(1);
+  expect(b.get("slo")!.attrs.get("aria-pressed")).toBe("false");
 });

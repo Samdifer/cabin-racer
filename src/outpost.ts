@@ -2,7 +2,9 @@ import * as THREE from "three";
 import { Build } from "./build";
 import { Host } from "./folk";
 import { glowMat, house, sign } from "./props";
+import { Lodge } from "./lodge";
 import { plastic } from "./light";
+import { MILL_GAS } from "./real";
 import { LORETTA } from "./rider";
 import type { Circle } from "./sim";
 import { nearest, STEP, type Track } from "./track";
@@ -25,7 +27,7 @@ export class Tank {
   }
 }
 
-export interface Post { x: number; z: number; /** Which way the trail runs here. */ tx: number; tz: number; text: string; sub: string }
+export interface Post { x: number; z: number; /** Which way the trail runs here. */ tx: number; tz: number; text: string; sub: string; twoSided?: boolean }
 const miles = (m: number) => `${(m / MILE).toFixed(1)} MI`;
 /** Signs along the trail for whoever rides it forward: every so often what comes next, and an arrow wherever another lane gets to the gas much sooner. */
 export function signposts(t: Track): Post[] {
@@ -42,6 +44,16 @@ export function signposts(t: Track): Post[] {
       put(i,label+"   "+miles((to-i)*STEP),road+"   ·   STEAMBOAT LAKE");
     }
     put(last-90,circuit ? "BOB & DODY’S" : "SLO   ·   GAS","FINISH AHEAD");
+    const west = (x: number, z: number, bearing: number, text: string, sub: string, twoSided = false) => {
+      const a = bearing * Math.PI / 180;
+      out.push({ x, z, tx: Math.sin(a), tz: -Math.cos(a), text, sub, twoSided });
+    };
+    west(-1413,-206,3,"«  SAND MOUNTAIN","FOREST ROAD 42  ·  TREE FORK");
+    west(-2176,-232,251,"TREE FORK","FOLLOW THE HAIRPIN  ·  SAND MOUNTAIN");
+    west(-2581,-23,181,"TREE FORK","BLUE MARKERS  ·  THREE TREES");
+    west(-2697,144,219,"SAND MOUNTAIN","MILL CREEK GAS  ·  0.8 MI");
+    west(-3857,246,293,"«  GAS   ·   SAND  »","ASPEN BOWL LEFT  ·  RIDGE RIGHT");
+    west(-5975,3358,63,"SAND MOUNTAIN","SUMMIT  ·  10,853 FT",true);
     return out;
   }
   let was = -999;
@@ -81,29 +93,90 @@ function workshop(h: Host, w: World) {
 }
 /** The Steamboat Lake Outpost: two pumps under a roof with Loretta beside them, the lodge behind, and the signs that lead there. */
 export class Outpost extends Host {
+  readonly lodge?: Lodge;
   readonly root = new THREE.Group(); readonly shop: { x: number; z: number }; readonly mug: { x: number; y: number; z: number };
   constructor(w: World, signs: Post[]) {
     super(w, { x: SLO.pumps[0], z: -SLO.pumps[1] }, LORETTA, h => {
       const b = new Build(), glow = new Build(); for (const x of [-6, 6]) for (const z of [-3, 3]) { b.box(x, -0.8, z, 0.6, 5.4, 0.6, CREAM); h.solid(x, z, 0.5); }
       b.box(0, 4.6, 0, 14, 0.9, 8.4, GREEN).box(0, 5.5, 0, 13.6, 0.35, 8, 0xf4f8ff, true).box(0, 4.4, 0, 14.2, 0.2, 8.6, CREAM);
       for (const x of [-3.6, 3.6]) { b.box(x, -0.4, 0, 2, 0.7, 3, STEEL).box(x, 0.3, 0, 1.1, 2.3, 0.9, 0xc4161f).box(x, 2.6, 0, 1.2, 0.3, 1, CREAM, true).box(x, 0.9, 0.55, 0.3, 0.7, 0.2, 0x1b1d22).bar([x, 1.4, 0.6], [x + 0.7, 0.8, 0.7], 0.1, 0.1, 0x1b1d22).bar([x + 0.7, 0.8, 0.7], [x + 0.6, 2.3, 0.3], 0.1, 0.1, 0x1b1d22); glow.box(x, 1.7, 0.47, 0.75, 0.5, 0.06, 0xffffff); h.solid(x, 0, 1.1); }
+      if (w.level.route) for (const x of [-3.6, 3.6]) {
+        for (const s of [-1,1]) b.box(x + s * 1.08, .25, 0, .2, 3.1, .92, RED);
+        b.box(x, 3.3, 0, 2.36, .35, .92, RED).box(x, 3.65, 0, 2.36, .14, 1, SNOW);
+      }
       glow.box(-3.2, 4.32, 0, 3, 0.1, 0.5, 0xffffff).box(3.2, 4.32, 0, 3, 0.1, 0.5, 0xffffff); h.add(b, glow, 2.4); h.board("SLO", "STEAMBOAT LAKE OUTPOST  ·  GAS", "#1f6b4a", 0, 6.9, 4.1, 9.6); h.board("GAS", "PULL UP AND STOP", "#c4161f", 0, 5.05, 4.32, 4.6);
       const legs = new Build(); for (const x of [-4, 4]) legs.box(x, 5.4, 3.9, 0.3, 2.4, 0.3, DARK); h.add(legs); workshop(h, w);
     }, 0);
     this.shop = this.out(SHOP, COUNTER); this.mug = { ...this.out(SHOP + 2.3, -0.8), y: height(w, this.group.position.x + SHOP, this.group.position.z + 1) + 7.3 };
+    this.root.add(this.group);
+    if (w.level.route) {
+      this.millCreek();
+      this.lodge = new Lodge(w);
+      this.root.add(this.lodge.group);
+    } else this.fantasyLodge(w);
+    const wood = new Build();
+    for (const p of signs) {
+      const yaw = Math.atan2(-p.tx, -p.tz), y = Math.max(...[-5, -2.5, 0, 2.5, 5].flatMap(s => [0, 5].map(f => height(w, p.x + Math.cos(yaw) * s + Math.sin(yaw) * f, p.z - Math.sin(yaw) * s + Math.cos(yaw) * f)))), /* A snowbank must not hide it. */ face = new THREE.Mesh(new THREE.PlaneGeometry(10, 2), new THREE.MeshStandardMaterial({ map: sign(p.text, p.sub, "#1f4a38", "#fff6e0", 640, 128), roughness: 0.5 })); wood.at(p.x, y, p.z, yaw).box(-3.6, -7.5, 0, 0.4, 11, 0.4, DARK).box(3.6, -7.5, 0, 0.4, 11, 0.4, DARK).box(0, 1.4, 0.12, 10.4, 2.3, 0.2, DARK).box(0, 3.7, 0.1, 10.5, 0.25, 0.6, 0xf4f8ff);
+      face.position.set(p.x + Math.sin(yaw) * 0.25, y + 2.55, p.z + Math.cos(yaw) * 0.25); face.rotation.y = yaw; this.root.add(face);
+      if (p.twoSided) {
+        const back = face.clone();
+        back.rotation.y += Math.PI;
+        back.position.set(p.x - Math.sin(yaw) * .25, y + 2.55, p.z - Math.cos(yaw) * .25);
+        this.root.add(back);
+        for (const side of [-1, 1]) {
+          const dx = side * 4.85;
+          wood.box(dx,1.4,0,.19,4.6,.19,DARK)
+            .box(dx+.93,4.45,0,1.9,1.3,.1,RED)
+            .box(dx+.93,4.91,0,1.92,.32,.12,CREAM);
+        }
+      }
+      for (const s of [-3.6, 3.6]) this.solids.push({ x: p.x + Math.cos(yaw) * s, z: p.z - Math.sin(yaw) * s, r: 0.3 });
+    }
+    const posts = new THREE.Mesh(wood.geometry(), plastic()); posts.castShadow = true; this.root.add(posts);
+  }
+  private millCreek() {
+    const { x, z } = MILL_GAS, y = height(this.w, x, z);
+    const b = new Build().at(x, y, z), lights = new Build().at(x,y,z);
+    for (const side of [-1,1]) {
+      const dx = side * 3.8;
+      b.box(dx,-1,.7,.55,5.6,.55,DARK).box(dx,.05,.7,.72,.65,.72,STEEL);
+      b.bar([dx,3,.7],[dx*.68,4.4,.7],.28,.28,DARK);
+      this.solids.push({ x: x+dx, z: z+.7, r: .45 });
+    }
+    b.box(0,4.4,0,9.6,.55,5,GREEN).box(0,4.95,0,9.8,.28,5.2,SNOW,true);
+    b.box(0,-.55,0,2.6,.75,1.8,STEEL).box(0,.2,0,1.65,2.35,1.15,RED)
+      .box(0,2.55,0,1.8,.3,1.25,CREAM).box(0,2.85,0,1.8,.18,1.25,RED);
+    b.bar([.8,2.2,0],[1.35,1.1,0],.14,.14,DARK).bar([1.35,1.1,0],[1.14,1.85,-.4],.14,.14,DARK);
+    this.solids.push({ x, z, r: 1.2 });
+    const face = new THREE.MeshBasicMaterial({ map: sign("MILL CREEK  ·  GAS", "STOP TO REFILL", "#a31920", "#fff6e0", 640, 128) });
+    for (const s of [-1,1]) {
+      lights.box(0,1.58,s*.59,1.22,.68,.05,0xffffff).box(0,4.28,s*1.1,4,.13,.38,0xffffff);
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(8.5,1.7), face);
+      panel.position.set(x,y+4.05,z+s*2.55);
+      panel.rotation.y = s < 0 ? Math.PI : 0;
+      this.root.add(panel);
+    }
+    const body = new THREE.Mesh(b.geometry(), plastic());
+    body.castShadow = body.receiveShadow = true;
+    this.root.add(body, new THREE.Mesh(lights.geometry(), glowMat(0xffd79a, 1.5)));
+  }
+  private fantasyLodge(w: World) {
     const [lx, ln, turn] = SLO.lodge, lodge = new THREE.Group(), b = new Build(), glow = new Build(), a = (-turn * Math.PI) / 180; house(b, 36, 11, 0x2c5a46, 0x8a5a34); lodge.position.set(lx, height(w, lx, -ln) - 0.2, -ln); lodge.rotation.y = a;
     b.box(0, 0, 7.6, 30, 0.5, 4.4, DARK, true); for (let x = -14; x <= 14; x += 7) b.box(x, 0.5, 9.4, 0.4, 3.3, 0.4, DARK); b.box(0, 3.8, 7.8, 30.6, 0.3, 4.6, 0x2c5a46).box(0, 4.1, 7.8, 30.4, 0.25, 4.4, 0xf4f8ff);
     for (let x = -12; x <= 14; x += 4.4) for (const s of [-1, 1]) glow.box(x, 1.7, s * 5.52, 2.1, 1.5, 0.14, 0xffffff); for (let x = -15; x <= 15; x += 1.5) glow.box(x, 3.62, 10.05, 0.16, 0.2, 0.16, 0xffffff);
     const walls = new THREE.Mesh(b.geometry(), plastic()), board = new THREE.Mesh(new THREE.PlaneGeometry(12, 2.25), new THREE.MeshStandardMaterial({ map: sign("THE OUTPOST", "STOVE  ·  COFFEE  ·  SLEDS", "#4a3526", "#fff6e0"), roughness: 0.5 })); walls.castShadow = walls.receiveShadow = true; board.position.set(0, 5.4, 10.12); lodge.add(walls, new THREE.Mesh(glow.geometry(), glowMat(0xffa63d, 1.8)), board);
     /* The ridge, and the porch roof in front of it. */ const at = (x: number, z: number, up: number): Circle => ({ x: lx + x * Math.cos(a) + z * Math.sin(a), z: -ln - x * Math.sin(a) + z * Math.cos(a), r: 5.8, top: lodge.position.y + up }); for (let x = -14; x <= 14; x += 4) this.solids.push(at(x, 0, 10), at(x, 4.4, 4.4));
-    const wood = new Build(); this.root.add(this.group, lodge);
-    for (const p of signs) {
-      const yaw = Math.atan2(-p.tx, -p.tz), y = Math.max(...[-5, -2.5, 0, 2.5, 5].flatMap(s => [0, 5].map(f => height(w, p.x + Math.cos(yaw) * s + Math.sin(yaw) * f, p.z - Math.sin(yaw) * s + Math.cos(yaw) * f)))), /* A snowbank must not hide it. */ face = new THREE.Mesh(new THREE.PlaneGeometry(10, 2), new THREE.MeshStandardMaterial({ map: sign(p.text, p.sub, "#1f4a38", "#fff6e0", 640, 128), roughness: 0.5 })); wood.at(p.x, y, p.z, yaw).box(-3.6, -7.5, 0, 0.4, 11, 0.4, DARK).box(3.6, -7.5, 0, 0.4, 11, 0.4, DARK).box(0, 1.4, 0.12, 10.4, 2.3, 0.2, DARK).box(0, 3.7, 0.1, 10.5, 0.25, 0.6, 0xf4f8ff);
-      face.position.set(p.x + Math.sin(yaw) * 0.25, y + 2.55, p.z + Math.cos(yaw) * 0.25); face.rotation.y = yaw; this.root.add(face); for (const s of [-3.6, 3.6]) this.solids.push({ x: p.x + Math.cos(yaw) * s, z: p.z - Math.sin(yaw) * s, r: 0.3 });
-    }
-    const posts = new THREE.Mesh(wood.geometry(), plastic()); posts.castShadow = true; this.root.add(posts);
+    this.root.add(lodge);
   }
   counter(p: { x: number; z: number }) { return Math.hypot(p.x - this.shop.x, p.z - this.shop.z); }
   /** Close enough to the pumps for the hose. */
-  reaches(p: { x: number; z: number }) { return Math.hypot(p.x - this.group.position.x, p.z - this.group.position.z) < 9.5; }
+  reaches(p: { x: number; z: number }) {
+    return Math.hypot(p.x - this.group.position.x, p.z - this.group.position.z) < 9.5 ||
+      (!!this.w.level.route && Math.hypot(p.x - MILL_GAS.x, p.z - MILL_GAS.z) < 9.5);
+  }
+  nearestGas({ x, z }: { x: number; z: number }) {
+    if (this.w.level.route && Math.hypot(x-MILL_GAS.x,z-MILL_GAS.z) < Math.hypot(x-this.x,z-this.z))
+      return { station: "mill" as const, ...MILL_GAS, y: height(this.w,MILL_GAS.x,MILL_GAS.z) + 6, text: "Gas at Mill Creek", close: 20 };
+    return { station: "slo" as const, x: this.x, z: this.z, y: this.y + 6, text: "Gas at SLO", close: 30 };
+  }
 }

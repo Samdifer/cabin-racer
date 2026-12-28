@@ -5,6 +5,7 @@ import { jobBoard, type JobShelf } from "./jobsheet";
 import { type Bag, cupStatus, inventory, type Shelf, stock } from "./journal";
 import { el, type Map2, rich } from "./ui";
 import { clamp } from "./util";
+import { type Destination, STOPS } from "./real";
 
 type Bounds = Map2["bounds"];
 export const mapKeys = (xbox: boolean) => xbox ? "[RT] [LT] Zoom [R] Pan [RS] Fit" : "[R2] [L2] Zoom [R] Pan [R3] Fit";
@@ -59,11 +60,37 @@ export function mapPaper(whole: HTMLElement, bounds: () => Bounds, id: string, z
   return { paper, larger, smaller, fit, zoom, show, pad };
 }
 
+interface Guide { destination?: Destination }
+export function destinations(id: string, show: (x: number, z: number, zoom: number) => void, rider?: Guide) {
+  const group = el("div", { class: "destinations", role: "group", "aria-label": rider ? "Guide me to" : "Zoom to" },
+    el("span", {}, rider ? "Guide to" : "Zoom to"));
+  const choices = (Object.keys(STOPS) as Destination[]).map(key => {
+    const { name, x, z } = STOPS[key];
+    const button = el("button", { id: id + key, click: () => {
+      show(x, z, 5);
+      if (rider) {
+        rider.destination = rider.destination === key ? undefined : key;
+        refresh();
+      }
+    } }, name);
+    group.append(button);
+    return { key, button };
+  });
+  let selected: Destination | undefined;
+  function refresh() {
+    if (!rider) return;
+    selected = rider.destination;
+    for (const entry of choices) entry.button.setAttribute("aria-pressed", String(entry.key === selected));
+  }
+  refresh();
+  return { group, sync: () => { if (rider?.destination !== selected) refresh(); } };
+}
 export type Page = "map" | "inventory" | "jobs";
 const PAGES = { map: "Map", inventory: "Inventory", jobs: "Jobs" } as const;
 export interface RiderPanelParts {
   seat: number; name: string; color: string; bag: Bag; map: Pick<Map2, "bounds" | "live">;
   viewOnly: boolean; first?: Page;
+  real?: boolean; guide?: Guide;
   at: () => { x: number; z: number };
   kind: () => Scheme; hint: (page: Page) => string;
   bind: (pane: Pane) => () => void;
@@ -82,7 +109,8 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
   const chart = mapPaper(canvas, () => o.map.bounds, id, k => { scale = k; for (const a of arrows) a.toggleAttribute("disabled", k === 1); }), { paper } = chart;
   const body = el("div", { class: "rider-bag" }), keys = el("p", { class: "rider-keys" });
   const find = el("button", { id: id + "find", click: () => { const { x, z } = o.at(); chart.show(x, z, Math.max(scale, 2.5)); } }, "Find me");
-  const nav = el("div", { class: "map-nav" }, chart.smaller, chart.fit, chart.larger, find, ...arrows);
+  const stops = o.real ? destinations(id, chart.show, o.guide) : null;
+  const nav = el("div", { class: "map-nav" }, chart.smaller, chart.fit, chart.larger, find, ...arrows, stops?.group ?? null);
   const tabs = (["map", "inventory", "jobs"] as const).map(p => ({ p, e: el("button", { id: id + p, click: () => { if (page !== p) turn(p); } }, PAGES[p]) }));
   const live = el("span", { class: "rider-live", role: "status" });
   const say = (news = "") => { live.textContent = news || "Game live"; live.classList.toggle("news", !!news); };
@@ -116,7 +144,7 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
     if (now < next) return;
     next = now + .25;
     const hint = o.hint(page); if (hint !== told) { told = hint; keys.replaceChildren(...rich(o.kind(), hint)); }
-    if (page === "map") return o.map.live(o.seat ? 2 : 1, canvas);
+    if (page === "map") { stops?.sync(); return o.map.live(o.seat ? 2 : 1, canvas); }
     if (stock(bag, o.seat) !== seen) return fill();
     const left = page === "inventory" && shelf.selection === "cocoa" ? Math.ceil(bag.carried(o.seat)?.drink ?? 0) : 0;
     if (left) root.querySelector(`#${id}item-status`)!.textContent = cupStatus(left);

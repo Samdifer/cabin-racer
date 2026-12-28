@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { parkRails, type ParkRail } from "./chairlift";
 import { Cabin } from "./cabin";
+import type { Lodge } from "./lodge";
 import { plastic } from "./light";
 import { person, type Pose } from "./figure";
 import type { Look } from "./rider";
@@ -26,6 +27,7 @@ export class Walker {
   x = 0; y = 0; z = 0; yaw = 0; vy = 0; private pace = 0; private stride = 0; private spin = 0; private pressed = false; readonly mesh: THREE.Mesh; onFoot = false; private ground = true; private seg = new THREE.Line3(); private box = new THREE.Box3(); private ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0)); private feet: THREE.BufferGeometry; private skier: (pose?: "ski"|"grab"|"tuck"|"rest") => THREE.BufferGeometry; private rider: () => THREE.BufferGeometry; /** The horse, bear or moose under this walker. */ mount: Mount | null = null; /** That horse, flying. */ flight: Flight | null = null; /** What it flew into, until somebody looks. */ struck: Flight["hit"] = null; private wings: THREE.Mesh[] | null = null; /** Playing with a controller. */ dual = false; strafing = false; private side = 0;
   private rails: ParkRail[];
   private slide: {rail: ParkRail; start:number; along:number; speed:number; lean:number} | null = null;
+  readonly meal = { seconds: 0 };
   tricks = new Freestyle();
   trick: Landing | null = null;
   private turn = new THREE.Euler();
@@ -33,7 +35,7 @@ export class Walker {
   private pivot = new THREE.Vector3();
   /** Skis on the feet, and how fast they go. */ skis = false; vx = 0; vz = 0; /** Seconds until you are back up after a fall. */ down = 0; /** How hard the edges bite, 0 to 1. */ carve = 0; private climb = 0; private tilt = 0; private lean = 0; private t = 0; /** How long this fall lasts. */ private flat = 1.5;
   /** What just happened on skis; whoever reads it sets it back to null. */ event: { name: "fall" | "land" | "off"; power: number } | null = null;
-  constructor(private w: World, private cabin: Cabin, private huts: { x: number; z: number; r: number }[], look: Look, stance: Pose = "stand") { this.rails = w.level.route ? parkRails(w) : []; this.lumps = [{ x: 0, z: 0, r: 18 }, ...huts]; this.feet = shape(`${stance} ${JSON.stringify(look)}`, () => person(look, stance)); const poses: Record<string,THREE.BufferGeometry> = {};
+  constructor(private w: World, private cabin: Cabin, private huts: { x: number; z: number; r: number }[], look: Look, stance: Pose = "stand", private lodge?: Lodge) { this.rails = w.level.route ? parkRails(w) : []; this.lumps = [{ x: 0, z: 0, r: 18 }, ...huts, ...(lodge?.solids ?? [])]; this.feet = shape(`${stance} ${JSON.stringify(look)}`, () => person(look, stance)); const poses: Record<string,THREE.BufferGeometry> = {};
     this.skier = (pose = "ski") => poses[pose] ??= shape(pose + " " + JSON.stringify(look), () => person(look,pose)); this.rider = () => shape(`ride ${JSON.stringify(look)}`, () => person(look, "ride")); this.mesh = new THREE.Mesh(this.feet, BODY); this.mesh.rotation.order = "YXZ"; this.mesh.scale.setScalar(SIZE); this.mesh.castShadow = true; this.mesh.visible = false; }
   private readonly lumps: { x:number; z:number; r:number }[];
   sit(x:number, y:number, z:number, yaw:number) {
@@ -48,7 +50,7 @@ export class Walker {
   get speed() { return this.skis ? Math.hypot(this.vx, this.vz) : Math.hypot(this.pace, this.side); }
   get flying() { return !this.ground; }
   /** Room to ski: anywhere but in and around the cabin. */
-  get open() { return !this.inside() && !this.mount; }
+  get open() { return !this.inside() && !this.mount && this.lodge?.ground(this.x, this.z) == null; }
   /** Put the skis on or take them off. */
   ski(on: boolean) { if (on === this.skis) return; const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw); if (on) { this.vx = fx * this.pace; this.vz = fz * this.pace; } else { this.pace = clamp(this.vx * fx + this.vz * fz, -5, 15); this.vx = this.vz = 0; } this.skis = on; this.slide = null; this.tricks = new Freestyle(); this.trick = null; this.down = this.carve = this.climb = this.tilt = this.lean = 0; this.mesh.geometry = on ? this.skier() : this.feet; }
   /** The view is yours alone: it does not swing back behind you. */ get free() { return (this.dual || this.strafing) && !this.skis && !this.flight; }
@@ -70,6 +72,10 @@ export class Walker {
       if (this.skis && !this.ground && this.speed > 5 && Math.hypot(a-x,b-z) < 1.8 && this.y > this.w.trees.y[k]+.5) this.tricks.tap();
       off(a,b,1.1);
     } for (const h of this.huts) if (h.r > 0) off(h.x, h.z, h.r + R);
+    if (this.lodge?.near(x, z)) {
+      const obstacles = this.skis || this.mount ? this.lodge.solids : this.lodge.walkSolids;
+      for (const h of obstacles) if (Math.abs(h.x - x) < h.r + R) off(h.x, h.z, h.r + R);
+    }
     const rim = edge(this.w, x, z), over = rim.past - EDGE, out = this.vx * rim.x + this.vz * rim.z;
     if (over > 0) { x -= rim.x * over; z -= rim.z * over; if (out > 0) { this.vx -= rim.x * out; this.vz -= rim.z * out; } }
     this.x = x; this.z = z; return hit;
@@ -77,12 +83,12 @@ export class Walker {
   step(hands: Input, dt: number) {
     /* One press, one jump. */ const i = { ...hands, drift: hands.drift && !this.pressed }; this.pressed = hands.drift; if (this.mount) return this.flight ? this.soar(this.mount, this.flight, hands, dt) : this.canter(this.mount, this.free ? this.aimed(i, 1.5, 0.3) : i, dt);
     if (this.skis) { if (!this.inside()) return this.glide(i, dt); this.ski(false); this.event = { name: "off", power: 0 }; }
-    const quick = i.boost ? 15 : 8.5; let o = i, side = 0;
+    const quick = i.boost ? (this.meal.seconds > 0 ? 20 : 15) : 8.5; let o = i, side = 0;
     if (this.strafing) { const y = i.throttle - i.brake, m = Math.max(1, Math.hypot(i.steer, y)); o = { ...i, steer: 0, throttle: y / m, brake: 0 }; side = i.steer / m; this.spin = 0; }
     else if (this.free) o = this.aimed(i, 0.5, 0);
     this.side += (side * quick - this.side) * damp(10, dt); this.spin += (o.steer * (this.free ? 11 : 2.7) - this.spin) * damp(14, dt); this.yaw += this.spin * dt; const want = (o.throttle - o.brake * 0.6) * quick; this.pace += (want - this.pace) * damp(10, dt);
     const jump = i.drift && this.ground, from = jump ? height(this.w, this.x, this.z) : 0;
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.around(this.x + (s * this.pace + c * this.side) * dt, this.z + (s * this.side - c * this.pace) * dt); if (this.inside()) this.squeeze(); let floor = height(this.w, this.x, this.z);
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw); this.around(this.x + (s * this.pace + c * this.side) * dt, this.z + (s * this.side - c * this.pace) * dt); if (this.inside()) this.squeeze(); let floor = this.lodge?.ground(this.x, this.z) ?? height(this.w, this.x, this.z);
     if (this.inside()) { this.ray.origin.set(this.x, this.y - this.cabin.y + 0.9, this.z); const hit = this.cabin.bvh.raycastFirst(this.ray, THREE.DoubleSide); if (hit) floor = Math.max(floor, hit.point.y + this.cabin.y); const F = Cabin.FLOOR; if (this.y - this.cabin.y > F.y - 0.9 && this.x > F.x0 && this.x < F.x1 && this.z > F.z0 && this.z < F.z1) floor = Math.max(floor, this.cabin.y + F.y); }
     if (jump) {
       // The smoothed body can trail the snow. Launch from the step, carrying uphill speed.
@@ -290,7 +296,10 @@ export class Walker {
     const D = Cabin.STAIRS, dz = this.z - D.door + 0.7; if (this.cabin.open < 0.4 && y > 4 && y < 9 && Math.abs(this.x - D.x) < 1.7 && Math.abs(dz) < R) this.z += Math.sign(dz || 1) * R - dz;
   }
   /** Standing in the upper room. */
-  get indoors() { const F = Cabin.FLOOR, y = this.y - this.cabin.y; return this.onFoot && y > F.y - 0.5 && y < F.y + 5 && this.x > F.x0 && this.x < F.x1 && this.z > F.z0 && this.z < F.z1; }
+  get upstairs() { const F = Cabin.FLOOR, y = this.y - this.cabin.y; return this.onFoot && y > F.y - 0.5 && y < F.y + 5 && this.x > F.x0 && this.x < F.x1 && this.z > F.z0 && this.z < F.z1; }
+  get inLodge() { return this.onFoot && !this.mount && !!this.lodge?.contains(this.x, this.z); }
+  get indoors() { return this.upstairs || this.inLodge; }
+  get atEyes() { return this.room < 2.5 && !this.mount && this.lodge?.near(this.x, this.z); }
   /** Where the camera is: behind you at `camYaw`, `eye` for its height, `room` for how far back, `lift` over a rise in the ground, `cosy` from outdoors (0) to indoors (1). The last frame's `was` keeps the distance steady. */
   private camYaw = 0; private eye = 0; private room = 0; private lift = 0; private cosy = 0; private run = 0; /** Up on a horse, 0 to 1. */ private high = 0; /** What your hands are working on: the camera steps to one side to show it. */ focus: THREE.Vector3 | null = null; private work = new THREE.Vector3(); private aside = 0; private hand = 1; private was = { yaw: 0, y: 0, free: false }; private fresh = true;
   look(cam: THREE.PerspectiveCamera, dt: number, aspect: number, back: boolean, gaze: { yaw: number; pitch: number } = AHEAD) {
@@ -299,8 +308,16 @@ export class Walker {
     this.cosy += ((this.indoors ? 1 : 0) - this.cosy) * damp(4, dt); this.run += (clamp((v - 9) / 24, 0, 1) * (this.skis || this.mount ? 1 : 0) - this.run) * damp(3, dt); this.high += ((this.mount ? this.mount.seat / SADDLE : 0) - this.high) * damp(4, dt); if (this.focus) { this.work.copy(this.focus); if (this.aside < 0.02) { const side = (k: number) => Math.hypot(this.x - Math.sin(this.camYaw + k) * 5, this.z + Math.cos(this.camYaw + k) * 5); this.hand = this.indoors && side(-1) < side(1) ? -1 : 1; } } this.aside += ((this.focus ? 1 : 0) - this.aside) * damp(3.5, dt); const turn = this.camYaw + this.aside * this.hand + (back ? (free ? Math.PI : 0) : gaze.yaw), pitch = back ? 0 : gaze.pitch, s = Math.sin(turn), c = Math.cos(turn), up = 2.7 - 1.1 * this.cosy + this.run * 0.3 + this.high * 0.6, head = this.eye + 2 + this.high * 1.3, [away, over] = tilt(-7.5 - this.high * 2.4, up, pitch), [ahead, rise] = tilt(2 + Math.max(0, pitch) * 10, -0.3 * this.cosy, pitch), from = new THREE.Vector3(this.x, head, this.z), to = new THREE.Vector3(s * away, over, -c * away), far = to.length() + this.run * 2.5; to.normalize();
     let room = this.inside() ? this.reach(from, to, far) : far;
     for (const h of this.huts) { const dx = h.x - this.x, dz = h.z - this.z, l = Math.hypot(to.x, to.z), along = (dx * to.x + dz * to.z) / l, off = Math.abs(dx * to.z - dz * to.x) / l, r = h.r + 0.4; /* People, posts and horses are too thin to hide you. */ if (h.r > 1.5 && along > 0 && off < r) room = Math.min(room, Math.max(1.4, (along - Math.sqrt(r * r - off * off)) / l)); }
-    this.room = snap ? room : this.room + (room - this.room) * damp(room < this.room ? 22 : 3.5, dt); to.multiplyScalar(this.room).add(from); const land = height(this.w, to.x, to.z), want = Math.max(0, land + 1.1 - to.y); this.lift = snap ? want : this.lift + (want - this.lift) * damp(want > this.lift ? 9 : 3, dt);
-    cam.position.set(to.x, Math.max(to.y + this.lift, land + 0.4), to.z); cam.up.set(0, 1, 0); this.aim.set(this.x + s * ahead, head + rise, this.z - c * ahead).lerp(this.work, this.aside * 0.7); cam.lookAt(this.aim); frame(cam, 62 + 12 * this.cosy + 16 * this.run, aspect); this.fresh = false;
+    this.room = snap ? room : this.room + (room - this.room) * damp(room < this.room ? 22 : 3.5, dt);
+    if (this.lodge?.near(this.x, this.z) && !this.flight) {
+      const flat = Math.hypot(to.x, to.z);
+      if (flat > .001) this.room = this.lodge.reach(this.x, this.z, to.x / flat, to.z / flat, this.room * flat) / flat;
+    }
+    to.multiplyScalar(this.room).add(from); const land = height(this.w, to.x, to.z), want = Math.max(0, land + 1.1 - to.y); this.lift = snap ? want : this.lift + (want - this.lift) * damp(want > this.lift ? 9 : 3, dt);
+    cam.position.set(to.x, Math.max(to.y + this.lift, land + 0.4), to.z);
+    if (this.lodge && this.lodge.ground(to.x, to.z) !== null && this.inLodge)
+      cam.position.y = Math.min(cam.position.y, this.lodge.floor + 4.5);
+    cam.up.set(0, 1, 0); this.aim.set(this.x + s * ahead, head + rise, this.z - c * ahead).lerp(this.work, this.aside * 0.7); cam.lookAt(this.aim); frame(cam, 62 + 12 * this.cosy + 16 * this.run, aspect); this.fresh = false;
   }
   private aim = new THREE.Vector3();
   /** Where the eyes are, for the binoculars. */

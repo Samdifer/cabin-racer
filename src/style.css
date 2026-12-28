@@ -361,6 +361,10 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
 .home .thumbnail.whole{width:clamp(140px,19vw,300px);height:min(35vh,21vw);border-radius:0;box-shadow:none;filter:drop-shadow(0 2px 4px #0a152dd9)}
 #map-screen .whole.thumbnail{height:100%;width:100%}
 .map-preview:has(.thumbnail) span{position:absolute;bottom:0;transform:translate(-50%,16%)}
+@media(min-width:1041px) and (min-height:561px) and (max-height:790px){
+  .menu.home:has([data-pick=start]){gap:9px;padding-block:15px}
+  .menu.home:has([data-pick=start]) h1{font-size:min(7.8vh,5.6vw)}
+}
 @media(max-width:1040px),(max-height:560px){
   .home>*{max-width:59vw}.home .pick label{font-size:.92rem}:is(.home,.lead)>.pick label{padding:.31em .55em}
   .go{gap:7px}.go button,#race-setup{font-size:.95rem}.go .main{font-size:1.45rem;padding:.23em .55em}
@@ -395,6 +399,16 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
 .map-key button{text-align:left;font-size:1em;padding:.4em .9em}.map-key small{color:#a6b9d4}
 .map-caption,.expanded .map-key{display:none}
 @media(max-width:1000px),(max-height:670px){.map-key{display:none}.map-caption{display:block}}
+.destinations{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap}
+.destinations>span{font-weight:700;margin-inline:.45em}
+.destinations button{background:#1c4655;color:#dcfffa}
+.destinations button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.home>[data-pick=start] legend{color:#a9f3e5}
+.home>[data-pick=start] input:checked+label{background:#80e2c9}
+@media(max-width:980px),(max-height:500px){
+  .map-nav .map-caption{display:none}
+  .map-nav .destinations button{padding:.35em .52em;font-size:.9rem;min-height:32px}
+}
 .logbook .own{display:inline-block;margin-left:.6em;padding:.12em .5em;border-radius:4px;background:var(--sun);color:var(--ink);font-size:.78rem;font-weight:800;white-space:nowrap}
 .logbook .podium .own{margin-left:0}
 .logbook tr.mine{background:#ffc2331f}.logbook tr.mine>:first-child{box-shadow:inset 4px 0 0 var(--sun)}
@@ -445,6 +459,7 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
  .home header{display:flex;align-items:center;justify-content:space-between;gap:10px}.home>header{max-width:71vw}.menu.home h1{font-size:min(2.1rem,4.8vw)}
  .home nav{gap:0;border:0}.home nav button{padding:.45em;font-size:.9rem}
  .home>.pick legend{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ .home>.pick:is([data-pick=route],[data-pick=start]) legend{position:static;clip-path:none;width:73px;height:auto;float:left;font-size:.72rem;line-height:1.05;letter-spacing:.06em;text-wrap:balance;margin:.28em 5px 0 0}
  .home>.pick>div{gap:4px}.home [data-pick=track]>div{margin:-2px}.home [data-pick=track] span{margin:2px}
  :is(.home,.lead)>.pick label{padding:.39em .52em;font-size:.86rem}
  .home .fast label{padding:.3em 0;font-size:1rem}.home .fast small{font-size:.8rem;line-height:1.1}
@@ -499,6 +514,7 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
   .rider-bag .paper-doll{grid-template-columns:32% auto 32%}
 }
 @container (max-width:400px) or (max-height:239px){
+  .rider-panel .destinations{grid-column:1/-1;gap:3px}.rider-panel .destinations>span{display:none}
   .rider-panel .map-nav{display:grid;grid-template-columns:repeat(3,1fr) 1.6fr;width:100%}.rider-panel .map-nav button{min-width:0;padding-inline:2px;font-size:14px}
 }
 @container (max-width:400px){
@@ -510,6 +526,20 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
   .rider-bag .paper-doll{grid-template-columns:repeat(2,minmax(0,1fr))}.rider-bag .paper-doll>img{display:none}.rider-bag .paper-doll button:nth-of-type(even){grid-column:2}
   .rider-bag .slots{grid-template-columns:repeat(2,minmax(0,1fr))}.rider-bag .slot{min-height:70px;padding:3px 0;font-size:13px}
   .rider-bag .rod{gap:4px;padding:4px}.rider-bag .rod .photo{width:38px}
+}
+.counter-pts{flex:none;color:var(--sun);font-variant-numeric:tabular-nums;white-space:nowrap}
+.counter-panel .counter-note{margin:0;font-size:.9rem}
+.counter-panel .job-news,.counter-panel .job-news:empty{display:block;min-height:1.3em;font-size:.95rem}
+.counter-panel .good{display:flex;align-items:center;gap:10px;padding:5px 10px 5px 6px;text-align:left;border:1px solid var(--edge);background:linear-gradient(145deg,#334b67,#152943)}
+.good>.photo{flex:none;width:58px}.good>span:not(.photo){flex:1;min-width:0;display:grid;gap:1px;overflow-wrap:anywhere}.good strong{font-size:1.1em}.good small{font-size:.85rem}
+.good b{flex:none;padding:.3em .6em;border-radius:5px;background:var(--ember);color:#160a04;font-size:.93rem;white-space:nowrap}
+.counter-panel .good[aria-disabled=true]{cursor:default;background:#1a2b45}.good[aria-disabled=true] b{background:#243553;color:var(--steel)}
+.photo.meal{background:center/contain no-repeat}
+.meal.burger{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 17'%3E%3Cpath d='M4 7a8 6 0 0 1 16 0z' fill='%23e09a45'/%3E%3Cpath d='M8 3.500h1M12 2.500h1M15 4h1' stroke='%23fff0cf' stroke-linecap='round'/%3E%3Cpath d='M3 7h18v1.500l-2 1-2-1-2 1-2-1-2 1-2-1-2 1-2-1z' fill='%2374b84a'/%3E%3Crect x='3.500' y='9.500' width='17' height='3' rx='1.500' fill='%235c2f18'/%3E%3Cpath d='M4 13h16v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z' fill='%23e09a45'/%3E%3C/svg%3E")}
+.meal.steak{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 17'%3E%3Cpath d='M3 9c0-5 5-8 10-7.500S22 5 21 9s-5 4-8 5.500S3 14 3 9z' fill='%23f3d9c0'/%3E%3Cpath d='M4.500 9c0-4 4-6.300 8.500-6S20.500 5.500 19.700 8.500s-4.500 3.300-7.200 4.600S4.500 13 4.500 9z' fill='%238e3a24'/%3E%3Cpath d='M8 5.500l-2 5M12 4.500l-2.500 7M16 5l-2.500 6' stroke='%234d1a10' stroke-width='1.100' stroke-linecap='round'/%3E%3C/svg%3E")}
+@container (max-height:359px){.counter-panel .good{padding-block:2px}.good>.photo{width:46px}}
+@container (max-width:400px){
+  .counter-panel .rider-bar{display:flex}.counter-panel .good{gap:7px;padding-inline:4px 6px}.good>.photo{width:42px}.good b{font-size:.85rem;padding-inline:.45em}
 }
 
 #ui>.build-pane{pointer-events:none}

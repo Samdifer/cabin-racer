@@ -9,7 +9,9 @@ import { layRings } from "../src/course";
 import { refereeSpot, Tom } from "../src/tom";
 import { Fx } from "../src/fx";
 import { Rig } from "../src/rig";
-import { around } from "../src/spots";
+import { around, clearTrees } from "../src/spots";
+import { GROVES, outing } from "../src/outing";
+import { CORNER, HANG, TreeHunt, type Who } from "../src/tree";
 import { Calves } from "../src/extras";
 import { STARTERS } from "../src/rider";
 import { Walker } from "../src/walk";
@@ -228,16 +230,55 @@ test("driveway grading leaves the bottom step reachable across its full width",a
     expect(p.indoors).toBe(true);
   }
 });
-test("all moose are collectible and the switchbacks reach the summit",()=>{
+test("Forest Road 42 connects the cabin to both Sand Mountain climbs on the live survey",()=>{
+  const points = (name:string) => {
+    const b=world.beds.find(b=>b.road.name===name)!;
+    return Array.from(b.x,(x,i)=>({x,z:b.z[i]}));
+  };
+  const distance=(a:{x:number,z:number},b:{x:number,z:number})=>Math.hypot(a.x-b.x,a.z-b.z);
+  const closest=(line:{x:number,z:number}[],at:{x:number,z:number})=>line.reduce((best,p,i)=>distance(p,at)<distance(line[best],at)?i:best,0);
+  const access=points("US Forest Service Road 42").reverse(), county=points("County roads 62 and 129");
+  const approach=[...points("Bob and Dody’s"),...county.slice(0,closest(county,access[0])+1),...access,...points("Meaden Peak Road").reverse(),...points("Mill Creek")];
+  const climb=points("Sand Mountain"), bowl=points("Aspen Bowl");
+  for(const path of [[...approach,...climb],[...approach,...bowl,...climb.slice(closest(climb,bowl.at(-1)!))]]) {
+    let length=0, grade=0, gap=0, margin=Infinity;
+    const blocked=[];
+    for(let i=1;i<path.length;i++) {
+      const a=path[i-1], b=path[i], {x,z}=b, d=distance(a,b);
+      length+=d; gap=Math.max(gap,d); margin=Math.min(margin,-edge(world,x,z).past);
+      if(d>.05) grade=Math.max(grade,Math.abs(height(world,x,z)-height(world,a.x,a.z))/d);
+      if(kindAt(world,x,z)!==ROAD || around(world,x,z,2.2).length || world.nearbyHouses(x,z).some(h=>wall(h,x,z,1.4))) blocked.push(b);
+    }
+    expect(length).toBeGreaterThan(9500);
+    expect(blocked).toEqual([]);
+    expect(gap).toBeLessThan(5);
+    expect(margin).toBeGreaterThan(95);
+    expect(grade).toBeLessThan(.36);
+    expect(distance(path.at(-1)!,{x:-5945,z:3355})).toBeLessThan(10);
+  }
+  expect(height(world,-5945,3355)).toBeGreaterThan(855);
+  expect(world.x0+world.cell*world.cols).toBeCloseTo(6158.4);
+  expect(around(world,-3772,291,250).length).toBeGreaterThan(40);
+});
+
+function hahnsPeak() {
+  let peak=0;
+  for(let j=0;j<70;j++) for(let i=0;i<70;i++) peak=Math.max(peak,height(world,3881+i,-6450+j));
+  return peak;
+}
+
+test("the highest moose is on Sand Mountain and the lookout road still reaches Hahns Peak",()=>{
   const calves=new Calves(world,undefined);
   for (const c of calves.spots) expect(calves.take(c.x,c.y,c.z)?.what).toBe(c.what);
   const peak=calves.spots.find(s=>s.what==="Highest summit")!;
-  expect(Math.hypot(peak.x-3916,peak.z+6415)).toBeLessThan(50);
+  expect(Math.hypot(peak.x+5945,peak.z-3355)).toBeLessThan(50);
   const {x,z,spacing}=world.beds.find(b=>b.road.kind==="summit")!;
+  expect(hahnsPeak()).toBeGreaterThan(845);
+  expect(Math.hypot(x.at(-1)!-3916,z.at(-1)!+6415)).toBeLessThan(30);
   let max=0;
   for (let i=1;i<x.length;i++) max=Math.max(max,Math.abs(height(world,x[i],z[i])-height(world,x[i-1],z[i-1]))/spacing);
   expect(max).toBeLessThan(.5);
-  expect(height(world,x.at(-1)!,z.at(-1)!)).toBeGreaterThan(world.top-8);
+  expect(height(world,x.at(-1)!,z.at(-1)!)).toBeGreaterThan(hahnsPeak()-8);
 });
 
 const lifts = new Chairlifts(world);
@@ -335,7 +376,7 @@ test("each marked kicker launches a tucked skier into a clean landing",()=>{
 
 test("the summit flight goes from the lake to the lookout and back clear of terrain, trees and lifts",()=>{
   const w=course("circuit"), flight=layRings(w), {rings}=flight;
-  expect(rings.some(r=>Math.hypot(r.x-3916,r.z+6415)<20 && r.y>w.top+10)).toBe(true);
+  expect(rings.some(r=>Math.hypot(r.x-3916,r.z+6415)<20 && r.y>hahnsPeak()+10)).toBe(true);
   expect(rings.some(r=>r.y<16)).toBe(true);
   expect(rings.at(-1)!.kind).toBe("finish");
   expect(Math.hypot(rings.at(-1)!.x,rings.at(-1)!.z)).toBeLessThan(180);
@@ -438,4 +479,57 @@ test("nothing solid at the dam stands in the trail, the spur job or a mapped roa
 test("the map names the dam beside its crossing",()=>{
   const [,[x,n]]=landmarks.find(([name])=>name==="LAKE DAM")!;
   expect(offAxis(x,-n)).toBeLessThan(6); expect(n).toBeGreaterThan(600);
+});
+
+test("all three Christmas trees stand off the Floyd Creek fork and each can be brought home once", () => {
+  const samples = [{x:100,z:100}, {x:110,z:100}, {x:120,z:100}];
+  const { santa, tree } = outing(world);
+  const hunt = new TreeHunt(world, samples, santa, tree, world.cabinY);
+  let done = 0; hunt.news = n => { if (n === "done") done++; };
+  const p: Who = { x:0, y:0, z:0, yaw:0, speed:0, free:true, riding:false, indoors:false, sled:{ x:0, y:0, z:0, yaw:0, lost:false } };
+  const use = () => {
+    const a = hunt.offer(0, p);
+    if (!a) throw new Error(`No action in ${hunt.step}`);
+    a.act();
+  };
+  const advance = (seconds: number) => {
+    for (let i = 0; i < 60 * seconds; i++) hunt.update(1 / 60, i / 60, [p]);
+  };
+  for (const [k, g] of GROVES.entries()) {
+    clearTrees(world, g);
+    expect(Math.hypot(g.x + 2629, g.z - 56)).toBeLessThan(70);
+    expect(edge(world, g.x, g.z).past).toBeLessThan(-100);
+    expect([ROAD, ICE]).not.toContain(kindAt(world, g.x, g.z));
+    expect(around(world, g.x, g.z, 9)).toHaveLength(0);
+    hunt.reset();
+    Object.assign(p, samples[k], { indoors:false });
+    use();
+    expect(hunt.kind).toBe(k);
+    expect(hunt.goal(0,p)).toMatchObject({ x:g.x, z:g.z });
+    expect(hunt.solids[k].r).toBeGreaterThan(0);
+    Object.assign(p, { x:g.x + 2.5, z:g.z });
+    Object.assign(p.sled, { x:g.x, z:g.z + 5, y:height(world,g.x,g.z + 5) });
+    for (let j = 0; j < 14; j++) use();
+    advance(2); use();
+    expect(hunt.step).toBe("haul");
+    expect(hunt.solids[k].r).toBeLessThan(0);
+    advance(.1); p.sled.lost = true; advance(.2);
+    expect(hunt.step).toBe("down");
+    p.sled.lost = false; use();
+    expect(hunt.goal(0,p)).toMatchObject({ x:0, z:0 });
+    Object.assign(p.sled, { x:20, z:20 }); advance(.2);
+    Object.assign(p, { x:20, z:22 }); use();
+    Object.assign(p, { x:CORNER.x, z:CORNER.z, indoors:true }); use();
+    for (let n = 0; n < Math.ceil(HANG / 2); n++) use();
+    use();
+    expect(hunt.step).toBe("done");
+    expect(hunt.offer(0,p)).toBeNull();
+    expect(hunt.offer(1,p)).toBeNull();
+    expect(done).toBe(k + 1);
+  }
+  hunt.reset();
+  Object.assign(p, {x:GROVES[2].x + 2, z:GROVES[2].z, indoors:false});
+  use();
+  expect(hunt.kind).toBe(2);
+  expect(hunt.offer(0,p)?.text).toBe("Saw");
 });

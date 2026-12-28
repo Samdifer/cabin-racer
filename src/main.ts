@@ -4,7 +4,7 @@ import { lapKey, lapRoute } from "./laps";
 import { credit, type Fact, skiStreak, wantsPhoto } from "./jobs";
 import { jobSheet } from "./jobsheet";
 import { type Loadout, logButtons } from "./journal";
-import { mapKeys, mapPaper, type Page as MapPage, type RiderPanel, riderPanel } from "./panel";
+import { destinations, mapKeys, mapPaper, type Page as MapPage, type RiderPanel, riderPanel } from "./panel";
 import { keepPhoto, snapshot } from "./photos";
 import { connect } from "./arcade";
 import { arcadeNews, onlinePages } from "./boards";
@@ -21,7 +21,7 @@ import { eric as ericsHut, SantasTrees } from "./folk";
 import { type Breed, BREEDS, Herds, HORSE_NAMES } from "./herds"; import { claim, optics, type Target } from "./optics";
 import { Horses } from "./horse";
 import { angler, type Line, pick, verdict, VOICES } from "./lines";
-import { outing } from "./outing";
+import { GROVES, outing } from "./outing";
 import { around, clearTrees, foeMark, mark } from "./spots";
 import { CORNER, type Goal, TreeHunt, type Who } from "./tree";
 import { anyGold } from "./helmet";
@@ -42,7 +42,7 @@ import { Controls, type Hands, type Scheme, xbox } from "./input";
 import { Kit } from "./kit";
 import { Mishaps } from "./mishaps";
 import { levelOf } from "./valley";
-import { realistic, type Route, ROUTES } from "./real";
+import { type Destination, freeStart, MILL_GAS, realistic, type RealStart, type Route, ROUTES, STARTS, STOPS } from "./real";
 import { lamps, plastic } from "./light";
 import { loaded, loading, preloadHosted, unpack } from "./load";
 import { person } from "./figure";
@@ -60,6 +60,7 @@ import { asHorse, cleanName, type Look, named, type Rider, RIVALS, type SledId }
 import { tierOf } from "./difficulty";
 import { BOUND, type Bound, boundFor, detached, QUICK, quickTip, type RacePreset } from "./quick";
 import { keyNames, Lesson, STEPS } from "./school";
+import { counterPanel } from "./counter";
 import { shopSheet } from "./shop";
 import { best, called } from "./goals";
 import { AWAY, DT, idle, makeSled, MPH, Sim, type SimEvent, type Sled, speedOf, strain } from "./sim";
@@ -92,6 +93,8 @@ interface Player {
   borrowed?: { v: Vehicle; sled: Sled; rig: Rig };
   chair?: ReturnType<Chairlifts["board"]> & {lift:number};
   descent?: ParkRun;
+  destination?: Destination;
+  byPump?: boolean;
   skiStreak?: number; shot?: string;
   walking: { x: number; z: number }; hitUntil: number; missile?: THREE.Object3D;
   thrown?: number; banked: number; goalBest: number; goalBanked: boolean; recordedRun: RecordRun | null; runBeforePageHide?: RecordRun; combo: number; trickAt: number; logs: number; saw: { tree: number; pulls: number }; line: { line: FishingLine; centered: boolean; x: number; z: number } | null; /** Three quick presses, the camera up there, until when the prompt explains flying, and whether they flew in the last frame. */ triple: Triple; sky: Sky; air: number; aloft: boolean; swift: boolean; /** Has been told that the air no longer carries them. */ stalled: boolean; nextStep: number; /** The throw button was down in the last frame. */ held: boolean; /** Has been told that this is the edge of the map. */ over: boolean; /** Until when the prompt explains how to ski. */ learn: number; /** In the air on skis. */ up: boolean; jumping: boolean; charged: boolean; braking: boolean; sled: Sled; rig: Rig; chase: Chase; gaze: Gaze; walker: Walker; hud: Hud; flash: number; lesson: Lesson | null; /** Seconds spent going the wrong way. */ astray: number; /** Tom Collins makes no more remarks before this moment. */ hush: number; /** The porch or fishing camp this rider is passing, and their place in the race a moment ago. */ by: Stand | null; was: number; /** How far the camera has swung out to watch a rescue, 0 to 1. */ swing: number; /** Has called Tom, but is still in the air. */ sos: boolean; /** Snow on this rider's screen, 0 to 1. */ visor: number; /** The binoculars were taken out with a button, that button was down in the last frame, how far they are up (0 to 1), where they point and the bird or wild horse in the middle. */ spy: boolean; looked: boolean; zoom: number; aim: { yaw: number; pitch: number }; seen: Target | null; /** The bird Eric spoke of, and until when the star shows it. */ hint: Bird | null; hintEnd: number; tank: Tank; /** Loretta has said hello, and does not again until you have been away. */ guest: boolean; /** Until when the camera stays on the tree. */ admire: number; shaken: number; served?: boolean }
@@ -199,7 +202,9 @@ async function firstPlay(): Promise<Intent | null> {
     }
     else if (intent !== "pvp" && intent !== "prix") set.track = startsAt(intent, set.track);
     set.route = (Object.keys(ROUTES) as Route[]).find(r => r === url.searchParams.get("route")) ?? set.route;
-    for (const k of ["enter","from","route","then","leg"]) url.searchParams.delete(k);
+    if (intent === "ride" && set.track === "real" && url.searchParams.has("start"))
+      set.realStart = STARTS.find(k => k === url.searchParams.get("start")) ?? "cabin";
+    for (const k of ["enter","from","route","start","then","leg"]) url.searchParams.delete(k);
     if (location.protocol !== "file:") history.replaceState(null,"",url);
     wake();
     return intent;
@@ -226,7 +231,10 @@ async function firstPlay(): Promise<Intent | null> {
 const ground = (intent: Intent | null) => intent === "pvp" ? "quay" : intent === "school" ? startsAt(intent, set.track) : set.track;
 const first = await firstPlay(); if (first === "quick") rules(QUICK);
 const at = ground(first), level = first === "prix" && nextLeg ? courseOf(nextLeg) : at==="real" ? realistic(set.route) : levelOf(at);
-await preloadHosted([level.survey, "kit"]); await loading(0.55, "Raising the hills"); const world = buildWorld(await unpack(level.survey), level), places = outing(world); for (const p of Object.values(places)) clearTrees(world, p); const signs = level.outpost ? signposts(world.track) : []; for (const p of signs) for (const d of [0, 9]) clearTrees(world, { x: p.x - p.tx * d, z: p.z - p.tz * d, r: 6.5 }); await loading(0.66, "Sorting the bricks"); const kit = new Kit(await unpack("kit"));
+await preloadHosted([level.survey, "kit"]); await loading(0.55, "Raising the hills"); const world = buildWorld(await unpack(level.survey), level), places = outing(world);
+for (const p of Object.values(places)) clearTrees(world, p);
+if (level.route) for (const grove of GROVES.slice(1)) clearTrees(world, grove);
+const signs = level.outpost ? signposts(world.track) : []; for (const p of signs) for (const d of [0, 9]) clearTrees(world, { x: p.x - p.tx * d, z: p.z - p.tz * d, r: 6.5 }); await loading(0.66, "Sorting the bricks"); const kit = new Kit(await unpack("kit"));
 const lifts = level.route ? new Chairlifts(world) : null;
 await loading(0.72, "Letting it snow"); const stage = new Stage(getRenderer(), world); await loading(0.86, "Building Bob's cabin"); const cabin = new Cabin(kit, world.cabinY); await loading(0.92, "Waking the moose");
 const sim = new Sim(world), fx = new Fx(world), map = new Map2(world), loop = trail(world), gates = new Gates(world), touch = new Touch(), crowd = new Crowd(world), porch = new Porch(); cabin.group.add(porch.group);
@@ -241,7 +249,7 @@ const fleet = new Fleet(sim, camps, site.boats);
 const PORCH = ["bob", "dody"], ANGLERS = ["fisher", "fisher2"], stands: Stand[] = [{ x: 0, z: 0, r: 60, who: PORCH }, ...camps.map(c => ({ x: c.x, z: c.z, r: 40, who: ANGLERS }))];
 
 /** Only in the free ride: Eric Young, Santa and his trees, the horses, the birds, and a Christmas tree to fetch. */
-const eric = ericsHut(world, places.eric), santa = new SantasTrees(world, places.santa), herd = new Horses(world, places.horses), birds = new Birds(world), hunt = new TreeHunt(world, santa.samples, santa, places.tree, world.cabinY), herds = new Herds(world, [...Object.values(places), ...camps.map(({ x, z }) => ({ x, z, r: 30 })), ...site.solids, ...(lifts?.solids ?? [])]), out = new THREE.Group(), blocks = [...eric.solids, ...santa.solids, ...herd.solids, hunt.solid]; out.add(eric.group, santa.group, herd.group, birds.group, herds.group, hunt.group); out.visible = false; stage.scene.add(out);
+const eric = ericsHut(world, places.eric), santa = new SantasTrees(world, places.santa), herd = new Horses(world, places.horses), birds = new Birds(world), hunt = new TreeHunt(world, santa.samples, santa, places.tree, world.cabinY), herds = new Herds(world, [...Object.values(places), ...camps.map(({ x, z }) => ({ x, z, r: 30 })), ...site.solids, ...(lifts?.solids ?? [])]), out = new THREE.Group(), blocks = [...eric.solids, ...santa.solids, ...herd.solids, ...hunt.solids]; out.add(eric.group, santa.group, herd.group, birds.group, herds.group, hunt.group); out.visible = false; stage.scene.add(out);
 /** Loretta's pumps and the signs that lead there. */
 const outpost = level.outpost ? new Outpost(world, signs) : null, needsGas = () => mode === "ride" && !!outpost && !set.horses; if (outpost) stage.scene.add(outpost.root);
 /** The ring race: the same race, flown. Only the whole valley has room for it. */
@@ -334,7 +342,7 @@ const wings = (p: Player): Flight | null => (p.walker.onFoot ? p.walker.flight :
 /** What this player's buttons are called. */
 const names = (i: number) => { const n = keyNames(controls.half(i), controls.kinds[i], xbox(controls.padOf(i))); return controls.kinds[i] === "pad" && players[i]?.walker.onFoot && !players[i].walker.flight ? { ...n, boost: n.drift, drift: n.boost } : n; };
 /** On foot in free ride: Tom brings the sled to where you are. */
-const strayed = (p: Player) => !p.chair && !rangers.helping(p.sled.human) && mode === "ride" && p.walker.onFoot && !p.walker.mount && !tom.helping(p.sled) && Math.hypot(p.walker.x - p.sled.x, p.walker.z - p.sled.z) > 9;
+const strayed = (p: Player) => !p.chair && !rangers.helping(p.sled.human) && mode === "ride" && p.walker.onFoot && !p.walker.inLodge && !p.walker.mount && !tom.helping(p.sled) && Math.hypot(p.walker.x - p.sled.x, p.walker.z - p.sled.z) > 9;
 function bring(i: number) {
   const p = players[i], s = p.sled; if (!strayed(p)) return; const x = s.x, y = s.y, z = s.z; if (!tom.call({ sled: s, rig: p.rig, to: dropFor(world, p.walker.x, p.walker.z) })) return;
   for (let k = 0; k < 16; k++) fx.puff(x + (Math.random() - 0.5) * 5, y + Math.random() * 3, z + (Math.random() - 0.5) * 5, 0, 3, 0, 1.4, 1, 0, 0.6); speak(i, "tom.bring"); audio.cue("whoosh", 0.4, pan(i));
@@ -567,10 +575,10 @@ function signOff(i: number) {
 function aboard(p: Player, i: number) { const w = p.walker; w.vx = w.vz = 0; p.spy = false; p.zoom = 0; kitty.dress(set.riders[i].look); p.gaze.clear(); audio.cue("mount", .7, pan(i)); }
 function openJobs(i: number, picked: Job | null) {
   if (!shifts || riderPanels[i]) return;
-  const p = players[i], w = p.walker, s = p.sled, kind = controls.kinds[i], box = xbox(controls.padOf(i)); audio.cue("click"); if (!i) offer = null;
+  const p = players[i], w = p.walker, s = p.sled, kind = controls.kinds[i]; audio.cue("click"); if (!i) offer = null;
   riderPanels[i] = jobPanel({
     seat: i, color: `#${s.color.toString(16).padStart(6, "0")}`, shifts, pack: () => logbook.packs[i], picked, kind,
-    hint: kind === "touch" ? "" : kind === "pad" ? box ? "[A] Select [B] Close" : "[Cross] Select [Circle] Close" : controls.half(i) ? "[Arrows] Move [Period (.)] Select [Slash (/)] Close" : "[WASD] Move [E] Select [Space] Close",
+    hint: deskKeys(i),
     bind: pane => controls.pane(i, pane), closed: () => { riderPanels[i] = null; },
     go: j => {
       if (kitty.driver !== i && (!w.onFoot || !w.open || w.down > 0 || w.flight || w.flying || w.skis || w.mount || p.chair || p.line)) return "Stand on the snow first.";
@@ -587,7 +595,7 @@ function clear() {
   audio.clear();
   for (const r of [...players.map(p => p.rig), ...rivals, ...fleet.all.flatMap(v => v.rig ?? [])]) scrap(r);
   for (const p of players) stage.scene.remove(p.walker.mesh); out.visible = false; soon = []; cabin.tree = null; players = []; rivals = []; for (const m of mishaps) m.leave(); if (match) crowd.group.visible = true; match = null; fighters = null; tracers.mesh.count = 0; controls.combat = false; for (const b of booths) { b.group.visible = false; unload(b.turn); b.turn.clear(); } for (const v of stage.views) { v.splash = v.sonic = 0; v.snow = 1; } sim.events.length = 0; sheet = null; ui.replaceChildren(); controls.clear(); paused = false; over = 0; slow = 1; slowFor = 0; acc = 0; audio.pause(false);
-  tom.saddle(terms().horses); audio.horses = terms().horses; sim.resetSolids(); sim.solids[0] = { x: 0, z: 0, r: 18, soft: s => cabin.block(s) }; sim.solids.push(...ice.solids, ...wild.solids, ...site.solids, ...fleet.solids, ...(lifts?.solids ?? []), ...kitty.solids, ...(outpost?.solids ?? []), tom.spot); kitty.reset(false); tom.reset(false); blow = 0; luck = Math.floor(Math.random() * 1e6); stormy = false; stage.weather(0); sim.boom = false; craters.reset(); shifts?.reset(null); if (slide) { slide.reset(); ropes.seat(); } for (const c of camps) c.camp.reset(); fleet.reset(); ice.sync(); wild.reset(); legends.reset(); rangers.reset();
+  tom.saddle(terms().horses); audio.horses = terms().horses; sim.resetSolids(); sim.solids[0] = { x: 0, z: 0, r: 18, soft: s => cabin.block(s) }; sim.solids.push(...ice.solids, ...wild.solids, ...site.solids, ...fleet.solids, ...(lifts?.solids ?? []), ...kitty.solids, ...(outpost?.solids ?? []), ...(outpost?.lodge?.solids ?? []), tom.spot); kitty.reset(false); tom.reset(false); blow = 0; luck = Math.floor(Math.random() * 1e6); stormy = false; stage.weather(0); sim.boom = false; craters.reset(); shifts?.reset(null); if (slide) { slide.reset(); ropes.seat(); } for (const c of camps) c.camp.reset(); fleet.reset(); ice.sync(); wild.reset(); legends.reset(); rangers.reset();
   lanterns.reset();
   if (cabin.apart || cabin.step <= cabin.steps) { cabin.explode(0); cabin.apart = 0; cabin.step = cabin.steps + 1; }
 }
@@ -640,7 +648,8 @@ function pair(to: Mode | null, done: () => void, horses: boolean, leave: () => v
   }, ui);
 }
 let parkStart = false;
-function start(to: Mode) {
+function start(to: Mode, startAt: RealStart = set.realStart ?? "cabin") {
+  const where = level.route && to === "ride" ? startAt : "cabin";
   sim.steerAssist = set.steerAssist; parkStart = to === "ski" && !!lifts;
   if (to === "ski") to = "ride";
   if (to !== "race") run = null;
@@ -650,11 +659,21 @@ function start(to: Mode) {
   const race = mode === "race", school = to === "school"; sim.horses = horsey(); sim.wheelies = !school && !sim.horses; sim.fast = race && fastRace(terms(), level.id); const { mine, ai } = cast(humans, race ? terms().rivals : school || duel ? 0 : 3); if (race) sim.startRace([...ai, ...mine], flown ? 1 : terms().laps, flown ? rings?.course : null), bestBefore = saved.best[bestKey()] ?? 1e9;
   else if (school) { sim.startRide([tom.sled, ...mine]); tom.reset(true); mine.forEach((s, i) => sim.place(s, 2, mine.length === 1 ? 0 : i ? 4 : -4)); sim.place(tom.sled, 14, 0); if (mine.length === 1) sim.place(mine[0], 2, -3.5); }
   else if (duel) sim.startRide(mine);
-  else { sim.startRide([...ai, ...mine]); ai.forEach((s, i) => sim.place(s, Math.round((i + 1) * Math.min(world.track.n * 0.27, 900)), s.lane)); mine.forEach((s, i) => sim.put(s, -20, i ? 10 : 3.1, -Math.PI / 2)); if (!set.horses) mine.forEach((s, i) => { s.tuned = !!logbook.packs[i].tuned?.includes(s.model); }); calves.reset(); herd.reset(); hunt.reset(); birds.reset(Math.floor(Math.random() * 1e6)); herds.reset(Math.floor(Math.random() * 1e6)); out.visible = true; sim.solids.push(...blocks); shifts?.reset(logbook.packs.slice(0, humans)); asked = 0; greeted = false; if (outpost && !parkStart) later(4, () => both("tom.valley")); if (!parkStart) later(outpost ? 24 : 14, () => { starred = clock + 100; both("tom.tree"); }); }
+  else { sim.startRide([...ai, ...mine]); ai.forEach((s, i) => sim.place(s, Math.round((i + 1) * Math.min(world.track.n * 0.27, 900)), s.lane)); mine.forEach((s, i) => {
+      const { x, z, yaw } = freeStart(where, i, mine.length > 1);
+      sim.put(s, x, z, yaw);
+    });
+    if (!set.horses) mine.forEach((s, i) => { s.tuned = !!logbook.packs[i].tuned?.includes(s.model); }); calves.reset(); herd.reset(); hunt.reset(); birds.reset(Math.floor(Math.random() * 1e6)); herds.reset(Math.floor(Math.random() * 1e6)); out.visible = true; sim.solids.push(...blocks); shifts?.reset(logbook.packs.slice(0, humans)); asked = 0; greeted = false; starred = 0;
+    if (!parkStart && where === "cabin") {
+      if (outpost) later(4, () => both("tom.valley"));
+      later(outpost ? 24 : 14, () => { if (hunt.step === "ask") { starred = clock + 100; both("tom.tree"); } });
+    }
+  }
   calves.group.visible = to === "ride"; tom.flag = race ? "up" : "down"; counted = 4;
-  players = mine.map((s, i) => { const v = stage.views[i], who = set.riders[i], r = rig(s, who.look, who.trim), walker = new Walker(world, cabin, [...ice.huts, ...wild.hard, ...site.solids, ...fleet.solids, ...(lifts?.solids ?? []), ...kitty.solids, ...(outpost?.solids ?? []), tom.spot, ...(to === "ride" ? blocks : [])], who.look, duel ? "rifle" : "stand"), hud = new Hud(s.name, () => openMap(i), mine.length > 1 ? (i ? 2 : 1) : undefined); hud.kind = controls.kinds[i]; if (horsey()) hud.word = asHorse; if (sim.fast) hud.tag = "500 mph race"; stage.scene.add(walker.mesh); ui.append(hud.root); return { walking: { x: 0, z: 0 }, hitUntil: 0, banked: 0, goalBest: logbook.packs[i].goals?.[goalKey(s.run.goal)] ?? 0, goalBanked: false, recordedRun: null, combo: 0, trickAt: -10, logs: 0, saw: { tree: -1, pulls: 0 }, line: null, triple: new Triple(), sky: new Sky(v.cam, world), air: 0, aloft: false, swift: false, stalled: false, nextStep: 0, held: false, over: false, learn: 0, up: false, jumping: false, charged: false, braking: false, sled: s, rig: r, chase: new Chase(v.cam, world), gaze: new Gaze(), walker, hud, flash: 0, lesson: school ? new Lesson(names(i), s.name) : null, astray: 0, hush: 0, swing: 0, sos: false, visor: 0, spy: false, looked: false, zoom: 0, aim: { yaw: 0, pitch: 0 }, seen: null, hint: null, hintEnd: 0, tank: new Tank(), guest: false, admire: 0, shaken: 0, by: stands[0], was: 0 }; });
+  players = mine.map((s, i) => { const v = stage.views[i], who = set.riders[i], r = rig(s, who.look, who.trim), walker = new Walker(world, cabin, [...ice.huts, ...wild.hard, ...site.solids, ...fleet.solids, ...(lifts?.solids ?? []), ...kitty.solids, ...(outpost?.solids ?? []), tom.spot, ...(to === "ride" ? blocks : [])], who.look, duel ? "rifle" : "stand", outpost?.lodge), hud = new Hud(s.name, () => openMap(i), mine.length > 1 ? (i ? 2 : 1) : undefined); hud.kind = controls.kinds[i]; if (horsey()) hud.word = asHorse; if (sim.fast) hud.tag = "500 mph race"; stage.scene.add(walker.mesh); ui.append(hud.root); return { walking: { x: 0, z: 0 }, hitUntil: 0, banked: 0, goalBest: logbook.packs[i].goals?.[goalKey(s.run.goal)] ?? 0, goalBanked: false, recordedRun: null, combo: 0, trickAt: -10, logs: 0, saw: { tree: -1, pulls: 0 }, line: null, triple: new Triple(), sky: new Sky(v.cam, world), air: 0, aloft: false, swift: false, stalled: false, nextStep: 0, held: false, over: false, learn: 0, up: false, jumping: false, charged: false, braking: false, sled: s, rig: r, chase: new Chase(v.cam, world), gaze: new Gaze(), walker, hud, flash: 0, lesson: school ? new Lesson(names(i), s.name) : null, astray: 0, hush: 0, swing: 0, sos: false, visor: 0, spy: false, looked: false, zoom: 0, aim: { yaw: 0, pitch: 0 }, seen: null, hint: null, hintEnd: 0, tank: new Tank(), guest: false, admire: 0, shaken: 0, by: stands[0], was: 0 }; });
   if (lifts && to === "ride") players.forEach((p, i) => {
     p.descent = new ParkRun();
+    if (where !== "cabin") say(i, where === "slo" ? "SLO Outpost · Get off and walk inside" : "Sand Mountain · Follow the trail downhill", "warm");
     if (!parkStart) return;
     const { x, z, yaw } = dropIn, side = players.length === 1 ? 0 : i ? 2 : -2;
     sim.put(p.sled,x+side*2,z-8,yaw); p.sled.parked = true;
@@ -676,6 +695,8 @@ function dispatch(intent: Intent) {
     next.searchParams.delete("leg");
     if (intent === "prix" && nextLeg) next.searchParams.set("leg", nextLeg.track);
     if (set.track === "real") next.searchParams.set("route",set.route);
+    if (set.track === "real" && intent === "ride") next.searchParams.set("start",set.realStart ?? "cabin");
+    else next.searchParams.delete("start");
     next.searchParams.delete("then");
     if (intent === "school" && bound) {
       next.searchParams.set("then", typeof bound === "string" ? bound : "prix");
@@ -708,6 +729,30 @@ function station(id: string) { set.radio = id; save(saved); audio.tune(id); radi
 /** The song's name, for a few seconds. */
 function announce() { ui.querySelector(".tune")?.remove(); const e = nowPlaying(set.radio); ui.append(e); setTimeout(() => e.remove(), 5000); }
 function wake() { audio.volume(set.sound, set.music); audio.start(); }
+function deskKeys(i: number) {
+  const kind = controls.kinds[i];
+  if (kind === "touch") return "";
+  if (kind === "pad") return xbox(controls.padOf(i)) ? "[A] Select [B] Close" : "[Cross] Select [Circle] Close";
+  return controls.half(i) ? "[Arrows] Move [Period (.)] Select [Slash (/)] Close" : "[WASD] Move [E] Select [Space] Close";
+}
+function openCounter(i: number, counter: "store" | "diner") {
+  if (sheet || riderPanels[i]) return;
+  const p = players[i];
+  bankScores();
+  audio.cue("click");
+  if (i === 0) offer = null;
+  riderPanels[i] = counterPanel({
+    seat: i, name: p.sled.name, color: `#${p.sled.color.toString(16).padStart(6, "0")}`,
+    counter, pack: logbook.packs[i], meal: p.walker.meal,
+    kind: () => controls.kinds[i], hint: () => deskKeys(i),
+    bind: pane => controls.pane(i, pane), closed: () => { riderPanels[i] = null; },
+    sold: rod => {
+      logbook.save();
+      if (rod !== undefined) online?.bought(i, rod);
+      audio.cue("pickup", .5, pan(i));
+    },
+  }, p.hud.root);
+}
 function shop(p: Player, i: number) {
   if (sheet || !outpost) return; bankScores(); const own = p.borrowed?.sled ?? p.sled, pack = logbook.packs[i];
   const no = set.horses ? "The mechanic works on snowmobiles, not on horses." : own.dead > 0 || own.buried || tom.helping(own) || outpost.counter(own) > 14 ? "Bring your own snowmobile to the workshop for this." : "";
@@ -724,12 +769,14 @@ const riderPanels: (RiderPanel | null)[] = [null, null];
 function live() { return players.length === 2 && controls.playing; }
 function shut() { for (const p of riderPanels) p?.close(); }
 function openMap(i?: number, first?: MapPage) {
+  if (!live() && riderPanels[0]) return riderPanels[0].close();
   if (i === undefined || !live()) return chart();
   const p = players[i], at = document.activeElement; audio.cue("click");
   if (at instanceof HTMLElement && p.hud.root.contains(at)) at.blur();
   if (riderPanels[i]) return riderPanels[i].close();
   riderPanels[i] = riderPanel({
     seat: i, name: p.sled.name, color: `#${p.sled.color.toString(16).padStart(6, "0")}`, map, viewOnly: mode === "pvp", first,
+    real: !!level.route, guide: mode === "ride" ? p : undefined,
     bag: { book: logbook, set, photo, carried, online }, at: () => p.walker.onFoot ? p.walker : p.sled,
     kind: () => controls.kinds[i], bind: pane => controls.pane(i, pane), closed: () => { riderPanels[i] = null; },
     hint: page => {
@@ -775,11 +822,11 @@ function chart() {
     el("div",{},el("i",{class:"road-key"}),"Road"),
     el("div",{},el("i",{class:"lift-key"}),"Chairlift"),
     region("Lake & cabin",1200,-1380,3.5),region("Hahns Peak",3600,-4810,4),
-    region("SLO & village",3100,-2330,5),
-    el("small",{},"Roads and buildings © OpenStreetMap contributors. Resort and summit spur added for play.")) : null;
+    el("small",{},"Roads and buildings © OpenStreetMap contributors. Resort and summit trails added for play.")) : null;
   atlas = el("div", { id: "map-screen", class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Map" },
     el("div", { class: "map-tools" }, exit, tabs),paper,key,
     el("div",{class:"map-nav"},smaller,fit,larger,
+      key ? destinations("map-", show, mode === "ride" && players.length === 1 ? players[0] : undefined).group : null,
       key ? el("span",{class:"map-caption"},"Orange · race   /   Teal · trail   /   Purple · lifts") : null,
       ...[false,true].map(box => el("span",{class:`map-pad ${box ? "xb" : "ps"}`},...rich("pad",mapKeys(box))))));
   paused = true; controls.playing = false; controls.clear(); controls.chartOpen({ root: atlas, ...pad }); if (riding) audio.pause(true);
@@ -799,7 +846,7 @@ function visit() {
   slider.addEventListener("input", () => { cancelAnimationFrame(run); const was = Math.floor(cabin.step); cabin.step = +slider.value; if (Math.floor(cabin.step) !== was) audio.cue("brick", 0.6); tell(); });
   const build = el("button", { click: () => { cancelAnimationFrame(run); cabin.step = 0; cabin.explode(0); let t = performance.now(); const go = (n: number) => { const was = Math.floor(cabin.step); cabin.step = Math.min(cabin.steps + 1, cabin.step + ((n - t) / 1000) * 4.2); t = n; slider.value = String(cabin.step); if (Math.floor(cabin.step) !== was) audio.cue("brick", 0.5); tell(); if (mode === "cabin" && cabin.step < cabin.steps + 1) run = requestAnimationFrame(go); }; run = requestAnimationFrame(go); } }, "Build it");
   const work: HTMLElement = el("button", { click: () => { audio.cue("click"); const board: HTMLElement = jobSheet(logbook, set, () => { board.remove(); work.focus({ preventScroll: true }); audio.cue("click"); }); ui.append(board); board.querySelector<HTMLElement>("button")?.focus(); } }, "Cabin jobs");
-  tell(); ui.append(el("section", { class: "cabin" }, el("h2", {}, "The cabin"), el("div", { class: "row" }, toggle("Front door", () => cabin.wantOpen === 1, () => (cabin.wantOpen = cabin.wantOpen ? 0 : 1), "door"), toggle("Lights", () => cabin.lit, () => (cabin.lit = !cabin.lit), "lights"), toggle("Stove", () => cabin.stove, () => (cabin.stove = !cabin.stove), "ignite"), toggle("Pull apart", () => cabin.exploding === 1, () => cabin.explode(cabin.exploding ? 0 : 1), "apart")), el("div", { class: "row" }, build, el("button", { class: "main", click: () => { start("ride"); players.forEach((p, i) => { p.sled.parked = true; p.walker.put(-15 - i * 2.2, -8, Math.PI / 2); }); cabin.wantOpen = 1; } }, "Walk inside"), work, el("button", { class: "back", click: home }, "Menu")), slider, name, el("p", {}, "Drag to turn it. Scroll to move closer.")));
+  tell(); ui.append(el("section", { class: "cabin" }, el("h2", {}, "The cabin"), el("div", { class: "row" }, toggle("Front door", () => cabin.wantOpen === 1, () => (cabin.wantOpen = cabin.wantOpen ? 0 : 1), "door"), toggle("Lights", () => cabin.lit, () => (cabin.lit = !cabin.lit), "lights"), toggle("Stove", () => cabin.stove, () => (cabin.stove = !cabin.stove), "ignite"), toggle("Pull apart", () => cabin.exploding === 1, () => cabin.explode(cabin.exploding ? 0 : 1), "apart")), el("div", { class: "row" }, build, el("button", { class: "main", click: () => { start("ride", "cabin"); players.forEach((p, i) => { p.sled.parked = true; p.walker.put(-15 - i * 2.2, -8, Math.PI / 2); }); cabin.wantOpen = 1; } }, "Walk inside"), work, el("button", { class: "back", click: home }, "Menu")), slider, name, el("p", {}, "Drag to turn it. Scroll to move closer.")));
 }
 canvas.style.touchAction = "none"; canvas.addEventListener("pointerdown", e => { orbit.drag = mode === "cabin" || mode === "build"; orbit.x = e.clientX; orbit.y = e.clientY; const x = e.clientX / innerWidth, y = 1 - e.clientY / innerHeight; orbit.seat = duo ? Math.max(0, rects().findIndex(([l, b, w, h]) => x >= l && x < l + w && y >= b && y < b + h)) : 0; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener("pointerup", () => (orbit.drag = false)); canvas.addEventListener("pointercancel", () => (orbit.drag = false));
 canvas.addEventListener("pointermove", e => { if (!orbit.drag) return; const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y; orbit.x = e.clientX; orbit.y = e.clientY; if (mode === "build") { booths[orbit.seat].face += dx * 0.01; return; } orbit.yaw -= dx * 0.006; orbit.pitch = clamp(orbit.pitch + dy * 0.005, 0.03, 1.3); }); canvas.addEventListener("wheel", e => { if (mode === "cabin") { e.preventDefault(); orbit.far = clamp(orbit.far * Math.exp(e.deltaY * 0.0012), 19, 130); } }, { passive: false });
@@ -818,6 +865,10 @@ function nearby(p: Player, i: number): { text: string; act: () => void } | null 
   if (!w.onFoot) { if (job) return job; if (mode !== "ride" || p.sled.parked || p.sled.buried || p.sled.dead > 0) return null; /* A bird from the saddle only on the move: standing still, the key gets you off. */ if (speedOf(p.sled) > 5 || p.sled.flight) return bird; if (p.borrowed) { const { v, sled } = p.borrowed; return p.sled.grounded ? { text: "Get off", act: () => alight(p, i, v, sled) } : null; } if (outpost && !p.served && outpost.counter(p.sled) < 6.5 && !tom.helping(p.sled)) return { text: "Visit the workshop", act: () => shop(p, i) }; return { text: "Get off", act: () => getOff(p, i) }; }
   const up = w.y - cabin.y, d = (x: number, z: number) => Math.hypot(w.x - x, w.z - z);
   if (job) return job;
+  if (ride && w.inLodge && !w.flying) {
+    const desk = outpost?.lodge?.counter(w.x, w.z);
+    return desk ? { text: desk === "store" ? "Shop for supplies" : "Order food", act: () => openCounter(i, desk) } : null;
+  }
   const lift = ride && w.open && !w.flying && !w.down && w.speed < 5 ? lifts?.near(w.x,w.z) : null;
   if (lifts && lift != null) return {text:lifts.loading[lift].text, act:() => {
     p.descent?.reset(); p.spy = false; p.zoom = 0; p.gaze.clear();
@@ -853,7 +904,7 @@ function nearby(p: Player, i: number): { text: string; act: () => void } | null 
   return bird ?? (ride ? outdoors(p, i) : null);
 }
 /** This player, as the tree sees them. */
-const whoIs = (p: Player): Who => { const w = p.walker, { sled: s, rig } = p.borrowed ?? p, { at } = rig, me = p.borrowed ? p.sled : w; return { x: me.x, y: me.y, z: me.z, yaw: w.yaw, free: w.onFoot && !w.skis && !w.mount && p.zoom < 0.4 && !rangers.helping(s.human), riding: !w.onFoot && !p.borrowed, indoors: w.indoors, speed: w.onFoot ? w.speed : speedOf(s), sled: { x: at.x, y: at.y, z: at.z, yaw: rig.yaw, lost: s.dead > 0 || s.buried } }; };
+const whoIs = (p: Player): Who => { const w = p.walker, { sled: s, rig } = p.borrowed ?? p, { at } = rig, me = p.borrowed ? p.sled : w; return { x: me.x, y: me.y, z: me.z, yaw: w.yaw, free: w.onFoot && !w.skis && !w.mount && p.zoom < 0.4 && !rangers.helping(s.human), riding: !w.onFoot && !p.borrowed, indoors: w.upstairs, speed: w.onFoot ? w.speed : speedOf(s), sled: { x: at.x, y: at.y, z: at.z, yaw: rig.yaw, lost: s.dead > 0 || s.buried } }; };
 function spot(i: number, b: Bird) {
   if (!birds.mark(i, b)) return;
   const name = KINDS[b.kind].name, n = birds.marked[i].size, all = n === KINDS.length, p = players[i];
@@ -886,13 +937,18 @@ function ask(i: number) {
 /** The tree has news: who says what, and what it looks and sounds like. */
 hunt.news = (n, i) => {
   const p = players[i], q = p.walker, cue = (c: Cue, v = 0.7) => audio.cue(c, v, pan(i)), dust = (k: number, x: number, y: number, z: number, wide: number, up: number) => { for (let j = 0; j < k; j++) fx.puff(x + (Math.random() - 0.5) * wide, y + Math.random(), z + (Math.random() - 0.5) * wide, (Math.random() - 0.5) * 5, Math.random() * up, (Math.random() - 0.5) * 5, 0.8, 0.9, 0, 0.6); }, { x, z } = hunt.target, y = height(world, x, z);
-  if (n === "picked") { cue("pickup"); speak(i, "santa.pick"); } else if (n === "near") speak(i, "tom.saw");
+  if (n === "picked") {
+    p.destination = undefined;
+    cue("pickup");
+    if (level.route && Math.hypot(q.x - x, q.z - z) < 10) say(i, "Tree chosen · Saw at the trunk", "warm");
+    else { speak(i, "santa.pick"); if (level.route) say(i, "Follow the marker west to Tree fork", "warm"); }
+  } else if (n === "near") speak(i, "tom.saw");
   else if (n === "pull") { cue("branch", 0.4); fx.puff(x, y + 0.5, z, (Math.random() - 0.5) * 3, 2, (Math.random() - 0.5) * 3, 0.95, 0.75, 0.4, 0.35); }
   else if (n === "timber") { cue("smash", 0.5); cue("branch", 0.9); both("tom.timber"); p.admire = clock + 3; later(1.1, () => { cue("land", 0.8); dust(30, x, y, z, 7, 5); }); }
-  else if (n === "strapped") { cue("hook", 0.8); speak(i, "tom.haul"); } else if (n === "spilled") { cue("branch", 0.8); speak(i, "tom.spill"); } else if (n === "home") speak(i, "tom.door");
+  else if (n === "strapped") { p.destination = undefined; cue("hook", 0.8); speak(i, "tom.haul"); } else if (n === "spilled") { cue("branch", 0.8); speak(i, "tom.spill"); } else if (n === "home") speak(i, "tom.door");
   else if (n === "lifted") { cue("mount", 0.5); both("bob.tree"); } else if (n === "up") { cue("land", 0.5); cabin.tree = [CORNER.x, CORNER.z, 1.9]; both("dody.tree"); }
   else if (n === "hung") { cue("brick", 0.8); cue("pickup", 0.35); const k = hunt.hung; if (k === 6) both("dody.trim.1"); if (k === 10) both("bob.trim.1"); if (k === 14) both("marge.tree"); if (k === 18) both("otis.tree"); } else if (n === "full") { cue("brick", 0.8); both("dody.star"); relay(3, [() => { if (hunt.step === "trim") both("dot.tree"); }]); }
-  else { cue("complete", 1); cue("lights", 0.8); cabin.lit = true; for (const o of players) { o.sled.score += 5000; if (o.walker.indoors) o.admire = clock + 9; } players.forEach((_, k) => say(k, "The perfect Christmas tree", "warm")); fx.bricks(q.x, q.y + 2.4, q.z, 0, 6, 0, 24, [0xffc233, 0xc4161f, 0x2c7a3f, 0xf4f6fa], 5); relay(3.5, ["dody.trim.2", "bob.trim.2", "santa.done", "marge.merry", "otis.merry", "dot.merry"].map(l => () => both(l))); }
+  else { cue("complete", 1); cue("lights", 0.8); cabin.lit = true; for (const o of players) { o.sled.score += 5000; if (o.walker.upstairs) o.admire = clock + 9; } players.forEach((_, k) => say(k, "The perfect Christmas tree", "warm")); fx.bricks(q.x, q.y + 2.4, q.z, 0, 6, 0, 24, [0xffc233, 0xc4161f, 0x2c7a3f, 0xf4f6fa], 5); relay(3.5, ["dody.trim.2", "bob.trim.2", "santa.done", "marge.merry", "otis.merry", "dot.merry"].map(l => () => both(l))); }
 };
 /** Binoculars: hold L2, or press the look button to take them out and put them away. */
 const canSpy = (p: Player) => !p.chair && mode === "ride" && p.walker.onFoot && !p.walker.skis && !p.walker.flight && !p.walker.indoors && !hunt.carries(p.sled.human) && !wild.bout(p.sled.human) && !rangers.helping(p.sled.human);
@@ -911,15 +967,22 @@ function star(p: Player, i: number): Goal | null {
     const {x,z} = p.descent.target;
     return {x,z,y:height(world,x,z)+3, text:p.descent.finish ? "Park finish" : "Rabbit Ears", close:20};
   }
+  if (p.destination && !hunt.carries(i)) {
+    const q = p.walker.onFoot ? p.walker : p.sled, { name, x, z } = STOPS[p.destination];
+    const close = p.destination === "cabin" ? 32 : p.destination === "fork" ? 45 : 12;
+    if (Math.hypot(q.x - x, q.z - z) > close) return { text: name, x, z, y: height(world,x,z) + 9, close };
+    p.destination = undefined;
+  }
   if (lifts && !hunt.carries(i) && !p.walker.flight && !p.sled.flight) {
     const q = p.walker.onFoot ? p.walker : p.sled;
     for (const stop of lifts.loading) {
       if (Math.abs(stop.z-q.z)<165 && (stop.x-q.x)**2+(stop.z-q.z)**2 < 165**2) return stop;
     }
   }
-  if (p.hint && !p.hint.away && clock < p.hintEnd) return { text: "Eric's bird", x: p.hint.x, y: p.hint.y + 2, z: p.hint.z, close: 30 }; p.hint = null; if (outpost && needsGas() && p.tank.left < LOW) return { text: "Gas at SLO", x: outpost.x, y: outpost.y + 6, z: outpost.z, close: 30 }; return hunt.step === "ask" && clock > starred ? null : hunt.goal(i, whoIs(p)); }
+  if (p.hint && !p.hint.away && clock < p.hintEnd) return { text: "Eric's bird", x: p.hint.x, y: p.hint.y + 2, z: p.hint.z, close: 30 }; p.hint = null; if (outpost && needsGas() && p.tank.left < LOW) return outpost.nearestGas(p.sled); return hunt.step === "ask" && clock > starred ? null : hunt.goal(i, whoIs(p)); }
 /** Everything in the free ride that lives without being asked. */
 function wander(dt: number) {
+  for (const { walker } of players) walker.meal.seconds = Math.max(0, walker.meal.seconds - dt);
   const feet = players.map(p => (p.walker.onFoot ? p.walker : p.sled)); eric.update(dt, clock, feet); santa.update(dt, clock, feet); herd.update(dt, clock); birds.update(dt, clock, feet); herds.update(dt, feet); for (const s of herds.sights.splice(0)) { say(s.human, s.breed && !logbook.packs[s.human].breeds?.[s.breed] ? "Wild horses. Use your binoculars" : s.text); if (s.guide) discover(s.human, { track: level.id, name: s.guide, x: s.x, z: s.z }); } for (const { bird: b, loud: v } of birds.calls) { /* From the side it is on. */ const i = feet.reduce((m, q, k) => (Math.hypot(q.x - b.x, q.z - b.z) < Math.hypot(feet[m].x - b.x, feet[m].z - b.z) ? k : m), 0), q = feet[i], w = players[i].walker; if (!sheet && !w.indoors) audio.cue(callOf(b), v, players.length === 2 ? pan(i) : Math.sin(Math.atan2(b.x - q.x, q.z - b.z) - (w.onFoot ? w.facing : players[i].sled.yaw)) * 0.6); } hunt.update(dt, clock, players.map(whoIs));
   if (!greeted) { const i = players.findIndex(p => p.walker.onFoot && Math.hypot(p.walker.x - eric.x, p.walker.z - eric.z) < 13); if (i >= 0) { greeted = true; speak(i, "eric.hello"); } } const now = soon.filter(s => s.at <= clock); if (now.length) { soon = soon.filter(s => s.at > clock); for (const s of now) s.run(); }
 }
@@ -927,13 +990,27 @@ function wander(dt: number) {
 /** Gas: what each sled burns, the pumps, and what Tom Collins and Loretta say about it. */
 const GAS: Record<GasNews, string> = { low: "tom.gas.low", out: "tom.gas.out", full: "loretta.full" };
 function fuel(dt: number) {
-  if (!outpost) return; outpost.update(dt, clock, players.map(p => (p.walker.onFoot ? p.walker : p.sled)));
+  if (!outpost) return;
+  outpost.lodge?.update(dt, clock);
+  outpost.update(dt, clock, players.map(p => (p.walker.onFoot ? p.walker : p.sled)));
   steam += dt; if (steam > 0.2 && loud(outpost.mug, 160) > 0.15) { steam = 0; const { x, y, z } = outpost.mug; fx.puff(x, y, z, 0.3 + Math.random() * 0.5, 1.6 + Math.random(), 0.2, 0.7, 2.6, 0, 0.45); }
   players.forEach((p, i) => {
     if (p.served && speedOf(p.sled) > 5) p.served = false;
     const s = p.sled, w = p.walker, q = w.onFoot ? w : s, d = Math.hypot(q.x - outpost.x, q.z - outpost.z); if (d > 120) p.guest = false; else if (d < 40 && !p.guest) { p.guest = true; speak(i, set.horses || w.mount?.flies ? "loretta.horse" : "loretta.hello"); }
     if (!needsGas() || p.borrowed || s.dead > 0 || tom.helping(s)) return; /* Flying is free. */ const v = s.parked || s.flight ? 0 : speedOf(s), pump = !s.flight && outpost.reaches(s) && v < 4; if (s.parked && !pump) return; const was = p.tank.filling, news = p.tank.step(dt, v * dt, s.mode > 0, pump); if (p.tank.filling && !was) audio.cue("click", 0.7, pan(i));
-    if (!news) return; speak(i, GAS[news]); audio.cue(news === "full" ? "charged" : news === "low" ? "warning" : "whoosh", 0.6, pan(i)); if (news === "full") say(i, "Full tank", "warm");
+    if (level.route) {
+      const gap = Math.hypot(s.x - MILL_GAS.x, s.z - MILL_GAS.z);
+      if (gap > 140) p.byPump = false;
+      else if (gap < 75 && !p.byPump && p.tank.left < .95) {
+        p.byPump = true;
+        say(i, "Mill Creek · Stop by the red pump to refill", "warm");
+      }
+    }
+    if (!news) return;
+    const gas = outpost.nearestGas(s);
+    if (gas.station === "slo" || news === "out") speak(i, GAS[news]);
+    else if (news === "low") say(i, "Low fuel · Gas at Mill Creek");
+    audio.cue(news === "full" ? "charged" : news === "low" ? "warning" : "whoosh", 0.6, pan(i)); if (news === "full") say(i, "Full tank", "warm");
   });
 }
 
@@ -1086,6 +1163,7 @@ function readouts(i: number, p: Player) {
     p.hud.set("time", [timer, t.line || (t.total ? t.total.toLocaleString("en-US")+" trick pts" : "")].filter(Boolean).join(" · "));
   }
   else { p.hud.set("lap", `Baby moose ${calves.found} of ${calves.spots.length}\nBirds ${birds.marked[i].size} of ${KINDS.length}`); p.hud.set("time", (!on && lanterns.hudText(i)) || (s.best ? `Best lap ${lapTime(s.best)}` : "")); }
+  if (on && w.meal.seconds > 0 && !w.skis && !w.mount) p.hud.set("time", `Run boost · ${Math.ceil(w.meal.seconds)} s`);
   const n = names(i), act = nearby(p, i), kind = controls.kinds[i], busy = tom.helping(s), left = fetched(s), ask = !!p.lesson?.ask; p.hud.dig(s.buried && !on ? s.dug : null, kind, n.use, `${kind === "touch" ? "Tap" : "Press"} it again and again${tom.roped(s) ? ", Tom Collins is pulling" : ""}`, "Dig!");
   const bout = wild.bout(i); if (bout) p.hud.dig(bout.done, kind, n.use, `${kind === "touch" ? "Tap" : "Press"} it again and again · ${Math.ceil(bout.left)}`, "Wrestle!");
   const job = mode === "ride" && !bout && !(s.buried && !on) ? hunt.bar(i, whoIs(p)) : null, spying = p.zoom > 0.4; w.focus = w.onFoot && (job || clock < p.admire) ? hunt.heart : null; if (job) p.hud.dig(job.far, kind, n.use, job.text, act?.text ?? ""); p.hud.glass(spying ? (!p.seen ? "" : p.seen.type === "horse" ? HORSE_NAMES[p.seen.breed] : birds.marked[i].has(p.seen.bird.kind) ? KINDS[p.seen.bird.kind].name : "A bird!") : null, spying ? KINDS.map((k, j) => `${birds.marked[i].has(j) ? "✓" : "–"} ${k.name}`).join("\n") + `\nWild horses ${breedCount(logbook.packs[i])} of ${BREEDS.length}` : "");
@@ -1372,10 +1450,10 @@ function draw(dt: number, hands: Hands[] = []) {
   // Even at 100 m/s the map moves less than half a pixel between updates.
   if (players.length && clock >= nextMinimap) {
     nextMinimap = clock + 1/30;
-    const dots = [...(slide && slide.state !== "quiet" ? [{ ...slide.middle, color: "#ffffff", r: 9 + (slide.state === "lying" ? 0 : Math.sin(clock * 12) * 3) }] : []), ...(mode === "ride" ? level.hills.map(({ at: [x, north] }) => ({ x, z: -north, color: "#ff8a3a", r: 2.5 })) : []), ...wild.dots(), ...legends.dots(), ...lanterns.dots(), ...players.flatMap((_, i) => { const r = rangers.helping(i); return r ? [{ x: r.at.x, z: r.at.z, color: "#2c5a34", r: 6 }] : []; }), ...(kitty.group.visible ? [{ x: kitty.at.x, z: kitty.at.z, color: "#c4161f", r: 5 }] : []), ...(mode === "race" ? players.flatMap(p => p.sled.done ? [] : [{ ...raceTarget(p.sled), onlyPlayer: p.hud.player, color: "#ffc233", r: 6 + Math.sin(clock * 6) * 2, keep: !!sim.course }]) : []), ...(mode === "ride" && shifts ? shifts.dots() : []), ...(mode === "ride" ? calves.spots.filter(s => !s.found).map(s => ({ x: s.x, z: s.z, color: "#ffc233", r: 3 })) : []), ...(mode === "ride" ? [{ x: eric.x, z: eric.z, color: "#2c7a3f", r: 5 }, { x: santa.x, z: santa.z, color: "#ff4a50", r: 5 }, ...herds.dots(), ...herd.all.map(h => ({ x: h.x, z: h.z, color: "#b9783f", r: 3 })), ...players.flatMap((p, i) => { const g = star(p, i); return g ? [{ x: g.x, z: g.z, onlyPlayer: p.hud.player, color: "#ffe27a", r: 6 + Math.sin(clock * 6) * 2, keep: true }] : []; })] : []), ...sim.sleds.filter(s => s.human < 0).map(s => ({ x: s.x, z: s.z, color: "#cfd8e6", r: 3.5 })), ...(outpost ? [{ x: outpost.x, z: outpost.z, color: "#35d07f", r: 7, keep: true }] : []), ...players.map(p => ({ keep: true, player: p.hud.player, yaw: p.walker.onFoot ? p.walker.facing : p.sled.yaw, x: p.walker.onFoot ? p.walker.x : p.sled.x, z: p.walker.onFoot ? p.walker.z : p.sled.z, color: `#${p.sled.color.toString(16).padStart(6, "0")}`, r: 11 }))]; map.draw(dots, players.map(p => p.hud));
+    const dots = [...(slide && slide.state !== "quiet" ? [{ ...slide.middle, color: "#ffffff", r: 9 + (slide.state === "lying" ? 0 : Math.sin(clock * 12) * 3) }] : []), ...(mode === "ride" ? level.hills.map(({ at: [x, north] }) => ({ x, z: -north, color: "#ff8a3a", r: 2.5 })) : []), ...wild.dots(), ...legends.dots(), ...lanterns.dots(), ...players.flatMap((_, i) => { const r = rangers.helping(i); return r ? [{ x: r.at.x, z: r.at.z, color: "#2c5a34", r: 6 }] : []; }), ...(kitty.group.visible ? [{ x: kitty.at.x, z: kitty.at.z, color: "#c4161f", r: 5 }] : []), ...(mode === "race" ? players.flatMap(p => p.sled.done ? [] : [{ ...raceTarget(p.sled), onlyPlayer: p.hud.player, color: "#ffc233", r: 6 + Math.sin(clock * 6) * 2, keep: !!sim.course }]) : []), ...(mode === "ride" && shifts ? shifts.dots() : []), ...(mode === "ride" ? calves.spots.filter(s => !s.found).map(s => ({ x: s.x, z: s.z, color: "#ffc233", r: 3 })) : []), ...(mode === "ride" ? [{ x: eric.x, z: eric.z, color: "#2c7a3f", r: 5 }, { x: santa.x, z: santa.z, color: "#ff4a50", r: 5 }, ...herds.dots(), ...herd.all.map(h => ({ x: h.x, z: h.z, color: "#b9783f", r: 3 })), ...players.flatMap((p, i) => { const g = star(p, i); return g ? [{ x: g.x, z: g.z, onlyPlayer: p.hud.player, color: "#ffe27a", r: 6 + Math.sin(clock * 6) * 2, keep: true }] : []; })] : []), ...sim.sleds.filter(s => s.human < 0).map(s => ({ x: s.x, z: s.z, color: "#cfd8e6", r: 3.5 })), ...(outpost ? [{ x: outpost.x, z: outpost.z, color: "#35d07f", r: 7, keep: true }] : []), ...(level.route ? [{...MILL_GAS, color: "#35d07f", r: 7, keep: true }] : []), ...players.map(p => ({ keep: true, player: p.hud.player, yaw: p.walker.onFoot ? p.walker.facing : p.sled.yaw, x: p.walker.onFoot ? p.walker.x : p.sled.x, z: p.walker.onFoot ? p.walker.z : p.sled.z, color: `#${p.sled.color.toString(16).padStart(6, "0")}`, r: 11 }))]; map.draw(dots, players.map(p => p.hud));
   }
   for (const p of riderPanels) p?.tick(clock);
-  stage.render(R, sim.time, clock, i => { const c = stage.views[i].cam; c.updateMatrixWorld(); stage.views[i].clear = !pose && clearRiderView(i); if (duo) booths.forEach((b, k) => { b.group.visible = k === i; }); const s = mode === "race" && players[i] && !players[i].sled.done ? players[i].sled : null; players[i]?.hud.bearing(s && sim.phase !== "over" ? bearing(s, raceTarget(s)) : null); powerups.show(sim, s && sim.phase !== "over" ? s : null, c, clock); gates.light(mode === "race" && !sim.course ? players[i]?.sled ?? null : null, clock); if (rings && sim.course) { rings.light(s, sim.time, clock); const r = s && rings.of(s); players[i]?.hud.next(s && s.dead <= 0 ? rings.mark(s, sim.time, c) : null, r?.kind === "finish" ? "Finish" : r?.kind === "blue" ? "Speed ring" : r?.kind === "swing" ? "Swinging ring" : "Next ring"); } else if (players[i]) { const G = world.track.gates.length, g = s ? gates.of(s) : 0; players[i].hud.next(s && !tom.helping(s) ? gates.mark(s, c) : null, level.route && g===G-1 ? "Finish line" : g ? `Checkpoint ${g} of ${G - (level.route ? 2 : 1)}` : s && s.laps >= sim.laps - 1 && s.along > 0 && s.passed > 1 ? "Finish line" : "Start line"); } if (mode === "ride") lanterns.light(i, c.position, clock); if (mode === "ride" && players[i]) { const p = players[i], g = p.zoom > 0 ? null : star(p, i); p.hud.next(g ? mark(g.x, g.y, g.z, p.walker.onFoot ? p.walker : p.sled, c) : null, g?.text ?? "", g?.close); players.forEach((q, k) => { const own = k === i && q.zoom > 0; q.walker.mesh.visible = q.thrown !== undefined || (kitty.driver !== k && q.walker.onFoot && !own); if (q.walker.mount) for (const m of q.walker.mount.meshes) m.visible = !own; }); } if (mode === "pvp" && players[i]) sights(i, c); fx.px.value = innerHeight * stage.scale * R[i][3]; for (const k of camps) { k.camp.group.updateMatrixWorld(); k.camp.detail(Math.hypot(c.position.x - k.x, c.position.z - k.z)); } }, !!duo);
+  stage.render(R, sim.time, clock, i => { const c = stage.views[i].cam; c.updateMatrixWorld(); stage.views[i].clear = !pose && clearRiderView(i); if (duo) booths.forEach((b, k) => { b.group.visible = k === i; }); const s = mode === "race" && players[i] && !players[i].sled.done ? players[i].sled : null; players[i]?.hud.bearing(s && sim.phase !== "over" ? bearing(s, raceTarget(s)) : null); powerups.show(sim, s && sim.phase !== "over" ? s : null, c, clock); gates.light(mode === "race" && !sim.course ? players[i]?.sled ?? null : null, clock); if (rings && sim.course) { rings.light(s, sim.time, clock); const r = s && rings.of(s); players[i]?.hud.next(s && s.dead <= 0 ? rings.mark(s, sim.time, c) : null, r?.kind === "finish" ? "Finish" : r?.kind === "blue" ? "Speed ring" : r?.kind === "swing" ? "Swinging ring" : "Next ring"); } else if (players[i]) { const G = world.track.gates.length, g = s ? gates.of(s) : 0; players[i].hud.next(s && !tom.helping(s) ? gates.mark(s, c) : null, level.route && g===G-1 ? "Finish line" : g ? `Checkpoint ${g} of ${G - (level.route ? 2 : 1)}` : s && s.laps >= sim.laps - 1 && s.along > 0 && s.passed > 1 ? "Finish line" : "Start line"); } if (mode === "ride") lanterns.light(i, c.position, clock); if (mode === "ride" && players[i]) { const p = players[i], g = p.zoom > 0 ? null : star(p, i); p.hud.next(g ? mark(g.x, g.y, g.z, p.walker.onFoot ? p.walker : p.sled, c) : null, g?.text ?? "", g?.close); players.forEach((q, k) => { const own = k === i && (q.zoom > 0 || q.walker.atEyes); q.walker.mesh.visible = q.thrown !== undefined || (kitty.driver !== k && q.walker.onFoot && !own); if (q.walker.mount) for (const m of q.walker.mount.meshes) m.visible = !own; }); } if (mode === "pvp" && players[i]) sights(i, c); fx.px.value = innerHeight * stage.scale * R[i][3]; for (const k of camps) { k.camp.group.updateMatrixWorld(); k.camp.detail(Math.hypot(c.position.x - k.x, c.position.z - k.z)); } }, !!duo);
   players.forEach((p, i) => { if (!p.shot) return; const url = snapshot(canvas, R[i]); if (url) keepPhoto(i, p.shot, url, logbook.packs[i].jobs?.photos ?? []); p.shot = undefined; p.flash = 0.5; });
 }
 function clearRiderView(i: number) { if (mode === "build") return true; const p = players[i], w = p?.walker; return mode === "ride" && !!w?.onFoot && !w.skis && !w.flight && !w.indoors && !p.zoom && !p.chair && kitty.driver !== i && !rangers.helping(i); }

@@ -1,10 +1,13 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { gunzipSync } from "bun";
+import { PerspectiveCamera } from "three";
+import type { Cabin } from "../src/cabin";
+import { Walker } from "../src/walk";
 import { plates } from "../src/gear";
 import { logButtons } from "../src/journal";
 import { buyCocoa, buyTune, CUP, DRINK, drinkCocoa, Logbook, type Pack, TUNE } from "../src/logbook";
-import { Outpost } from "../src/outpost";
-import { realistic } from "../src/real";
+import { Outpost, signposts, Tank } from "../src/outpost";
+import { freeStart, MILL_GAS, realistic, STARTS } from "../src/real";
 import { STARTERS } from "../src/rider";
 import { shopSheet } from "../src/shop";
 import { DT, idle, makeSled, Sim } from "../src/sim";
@@ -108,4 +111,125 @@ test.each([["fantasy", fantasy, [fantasy.track]], ["realistic", real, (["circuit
   const free = (x: number, z: number, r: number) => o.solids.every(c => Math.hypot(c.x - x, c.z - z) > c.r + r) && !around(w, x, z, r).length;
   for (let k = 0.4; k < 9; k += 0.4) expect(free(o.shop.x, o.shop.z + k, k > 3 ? 2 : 0.3)).toBe(true);
   expect(o.counter({ x: o.shop.x, z: o.shop.z + 5 })).toBeCloseTo(5); expect(o.reaches({ x: o.shop.x, z: o.shop.z + 4 })).toBe(false); expect(Math.hypot(o.shop.x - o.x, o.shop.z - o.z)).toBeGreaterThan(4.8 + 5);
+});
+
+test("the SLO door leads to both counters on foot and back to the sled", () => {
+  const post = new Outpost(real, []), lodge = post.lodge!;
+  expect(new Outpost(fantasy, []).lodge).toBeUndefined();
+  const cams = new PerspectiveCamera();
+  const [one, two] = STARTERS.slice(0, 2).map(who => new Walker(real, { y: 0 } as Cabin, post.solids, who.look, "stand", lodge));
+  const walk = (p: Walker, x: number, z: number) => {
+    for (let k = 0; k < 480; k++) {
+      const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+      if (d < .18) break;
+      p.face(Math.atan2(dx, -dz));
+      p.step({ ...idle(), throttle: Math.min(1, d / 1.3) }, DT);
+    }
+    expect(Math.hypot(x - p.x, z - p.z), `walking to ${x},${z} from ${p.x},${p.z}`).toBeLessThan(.2);
+  };
+  for (const [i, w] of [one, two].entries()) {
+    w.put(3484 + 2*i, -1876, 0);
+    walk(w, 3485, -1894);
+    expect(w.inLodge && w.indoors && !w.upstairs && !w.open).toBe(true);
+    for (let step = 0; step < 24; step++) w.step(idle(), DT);
+    expect(Math.abs(w.y - lodge.floor)).toBeLessThan(.02);
+    expect(lodge.counter(w.x, w.z)).toBeNull();
+  }
+  walk(one, lodge.store.x, -1894);
+  walk(one, lodge.store.x, lodge.store.z);
+  walk(two, 3486, lodge.diner.z + 1);
+  walk(two, lodge.diner.x, lodge.diner.z);
+  expect(lodge.counter(one.x, one.z)).toBe("store");
+  expect(lodge.counter(two.x, two.z)).toBe("diner");
+  for (const p of [one, two]) {
+    expect(post.reaches(p)).toBe(false);
+    expect(post.counter(p)).toBeGreaterThan(5);
+    for (let i = 0; i < 16; i++) {
+      p.face(i * Math.PI / 8);
+      p.look(cams, 1, 16 / 9, false);
+      expect(lodge.contains(cams.position.x, cams.position.z)).toBe(true);
+    }
+  }
+  walk(one, lodge.store.x, -1894);
+  walk(one, 3485, -1894);
+  walk(one, 3485, -1876);
+  expect(one.indoors).toBe(false);
+  expect(two.inLodge).toBe(true);
+  walk(two, 3486, lodge.diner.z + 1);
+  walk(two, 3485, -1894);
+  walk(two, 3485, -1876);
+  expect(two.indoors).toBe(false);
+  expect(lodge.counter(post.shop.x, post.shop.z)).toBeNull();
+  expect(lodge.counter(post.x, post.z)).toBeNull();
+  for (const [z, yaw, inside] of [[-1891.1, 0, true], [-1888.9, Math.PI, false]] as const) {
+    one.put(3475, z, yaw);
+    one.look(cams, DT, 16 / 9, false);
+    expect(lodge.contains(cams.position.x, cams.position.z)).toBe(inside);
+    expect(one.atEyes).toBe(true);
+  }
+});
+
+test("the lodge stops skis and sleds without blocking either SLO finish", () => {
+  const post = new Outpost(real, []), lodge = post.lodge!;
+  const skier = new Walker(real, { y: 0 } as Cabin, post.solids, STARTERS[0].look, "stand", lodge);
+  skier.put(3485, -1876, 0);
+  skier.ski(true);
+  const sim = new Sim(real), sled = makeSled(0, { human: 0 }), gas = { ...idle(), throttle: 1 };
+  sim.startRide([sled]); sim.solids.push(...post.solids, ...lodge.solids);
+  sim.put(sled, 3485, -1876, 0);
+  let onSnow = true;
+  for (let k = 0; k < 480; k++) {
+    skier.step(gas, DT); sim.step([gas]);
+    if (skier.z < -1890 || sled.z < -1890) onSnow = false;
+  }
+  expect(onSnow).toBe(true);
+  for (const route of ["road", "trail"] as const) {
+    const t = layTrack(realistic(route));
+    for (const c of lodge.solids) {
+      for (let j = t.gates.at(-1)! - 120; j < t.n; j++) {
+        if (Math.hypot(t.x[j] - c.x, t.z[j] - c.z) < t.half[j] + c.r + 1)
+          throw new Error(`${route} blocked by ${c.x},${c.z}`);
+      }
+    }
+  }
+});
+
+test("the Realistic free ride starts leave space for both riders, their sleds and the trail", () => {
+  const signs = signposts(real.track), post = new Outpost(real, signs);
+  const solids = [...post.solids, ...post.lodge!.solids];
+  for (const start of STARTS) {
+    const [one,two] = [0,1].map(i => freeStart(start, i, true));
+    expect(Math.hypot(one.x - two.x, one.z - two.z)).toBeGreaterThan(5);
+    for (const p of [one, two, freeStart(start, 0, false)]) {
+      expect(around(real,p.x,p.z,2.4)).toHaveLength(0);
+      expect(solids.every(c => Math.hypot(c.x - p.x, c.z - p.z) > c.r + 2)).toBe(true);
+      if (start !== "cabin") expect(Math.hypot(p.x + 5946.4,p.z - 3344)).toBeGreaterThan(6);
+    }
+  }
+  for (const p of signs.filter(p => p.x < -1400)) {
+    let gap = Infinity;
+    for (const b of real.beds) for (let i = 0; i < b.x.length; i++)
+      gap = Math.min(gap, Math.hypot(b.x[i] - p.x, b.z[i] - p.z) - b.road.width! / 2);
+    expect(gap,p.text).toBeGreaterThan(6);
+  }
+});
+
+test("Mill Creek refills the sled only on Realistic and leaves SLO working", () => {
+  const realPost = new Outpost(real, []), oldPost = new Outpost(fantasy, []);
+  const stop = {x:MILL_GAS.x, z:MILL_GAS.z - 5};
+  expect(realPost.solids.every(c => Math.hypot(c.x-stop.x, c.z-stop.z) > c.r+2)).toBe(true);
+  expect(realPost.nearestGas(freeStart("sand",0,false)).text).toBe("Gas at Mill Creek");
+  expect(oldPost.reaches(stop)).toBe(false);
+  expect(realPost.reaches(stop)).toBe(true);
+  expect(realPost.reaches({ x:-3929, z:229 })).toBe(false);
+  for (const post of [realPost, oldPost]) {
+    expect(post.reaches({x:3440,z:-1864})).toBe(true);
+    expect(post.nearestGas({x:3440,z:-1864}).text).toBe("Gas at SLO");
+  }
+  const tank = new Tank();
+  tank.step(1,4900,false,false);
+  expect(tank.left).toBeGreaterThan(0);
+  expect(tank.step(5,0,false,realPost.reaches(stop))).toBe("full");
+  tank.step(1,13700,false,false);
+  expect(tank.left).toBeGreaterThan(0);
 });

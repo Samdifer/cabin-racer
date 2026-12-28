@@ -7,7 +7,7 @@ import type { PowerKind, PowerState } from "./power";
 import { skip, SONGS, songOf, turn } from "./radio";
 import type { Level } from "./levels";
 import { levelOf, MAPS, TOWNS } from "./valley";
-import { landmarks, roadLine, ROUTES, type Route } from "./real";
+import { landmarks, type RealStart, roadLine, ROUTES, type Route, STARTS, STOPS } from "./real";
 import { isStunt } from "./stunts";
 import mountain from "./mountain.json";
 import { asHorse, cleanName, EXTRAS, faceless, FACES, FIGURES, HATS, HORSES, isObject, isPrize, LONGEST_NAME, OUTFITS, type Part, parts, percent, type Rider, type SledId, SLEDS, starter, STARTERS, STOCK_SLEDS, surprise, SWATCHES, swatches, tidy, TRAITS } from "./rider";
@@ -21,7 +21,7 @@ import { cellAt, N, type World } from "./world";
 import { WEATHER, type Weather } from "./weather";
 
 export type Mode = "ski" | "race" | "rings" | "ride" | "school" | "cabin" | "pvp";
-export interface Settings { track: Level["id"]; route: Route; players: 1 | 2; laps: number; rivals: number; level: number; night: boolean; weather: Weather; /** Horses run in place of the sleds. */ horses: boolean; speed: Partial<Record<Level["id"], boolean>>; /** The maps where snowballs explode. */ boom: Level["id"][]; split: Split; /** Player 1 has the second place on the screen. */ swap: boolean; sound: number; music: number; /** The song on the radio; "" plays the score. */ radio: string; riders: Rider[]; /** Names typed in the split-screen editor that are not public yet; null when there is none. */ typed: (string | null)[]; /** How each player plays; null follows what is connected. */ controls: Choice; /** Who gets steered away from the edges in a race on the ground. */ steerAssist: [boolean, boolean]; /** Tom has introduced himself. */ met: boolean; /** Has been shown the whole valley, which everybody starts on. */ toured: boolean }
+export interface Settings { track: Level["id"]; route: Route; realStart?: RealStart; players: 1 | 2; laps: number; rivals: number; level: number; night: boolean; weather: Weather; /** Horses run in place of the sleds. */ horses: boolean; speed: Partial<Record<Level["id"], boolean>>; /** The maps where snowballs explode. */ boom: Level["id"][]; split: Split; /** Player 1 has the second place on the screen. */ swap: boolean; sound: number; music: number; /** The song on the radio; "" plays the score. */ radio: string; riders: Rider[]; /** Names typed in the split-screen editor that are not public yet; null when there is none. */ typed: (string | null)[]; /** How each player plays; null follows what is connected. */ controls: Choice; /** Who gets steered away from the edges in a race on the ground. */ steerAssist: [boolean, boolean]; /** Tom has introduced himself. */ met: boolean; /** Has been shown the whole valley, which everybody starts on. */ toured: boolean }
 const KEEP = saveKey("cabin-racer"), START: Settings = { track: "valley", route:"circuit", toured: true, players: 1, laps: 3, rivals: 5, level: 1, night: false, weather: "storm", horses: false, speed: {}, boom: [], split: "rows", swap: false, sound: 0.8, music: 0.6, radio: "", riders: STARTERS, typed: [null, null], controls: [null, null], steerAssist: [false, false], met: false };
 export interface Saved { settings: Settings; best: Record<string, number> }
 /** Whatever was in the browser's store becomes whole settings. Saves from before riders existed have `sleds` instead; `tidy` turns either into whole riders. */
@@ -30,7 +30,7 @@ export function restore(raw: unknown, open: (seat: number) => readonly SledId[] 
   const one = <T>(list: readonly T[], v: unknown, other: T) => list.find(x => x === v) ?? other, share = (v: unknown, other: number) => (typeof v === "number" && v >= 0 && v <= 1 ? v : other);
   const track = levelOf(s.toured === true && typeof s.track === "string" ? s.track : START.track).id, speeds = isObject(s.speed) ? s.speed : s.fast === true ? { [track]: true } : {};
   return {
-    settings: { route:one(Object.keys(ROUTES) as Route[],s.route,START.route), track, toured: true, players: one([1, 2] as const, s.players, START.players), laps: one([1, 2, 3, 5], s.laps, START.laps), rivals: one([0, 3, 5, 6], s.rivals, START.rivals), level: one(TIERS.map(t => t.id), s.level, START.level), night: s.night === true, weather: one(Object.keys(WEATHER) as Weather[], s.weather, START.weather), horses: s.horses === true, speed: Object.fromEntries(MAPS.filter(l => speeds[l.id] === !l.fast).map(l => [l.id, !l.fast])), boom: MAPS.map(l => l.id).filter(id => Array.isArray(s.boom) && s.boom.includes(id)), split: one(Object.keys(SPLITS) as Split[], s.split, s.side === true ? "columns" : START.split), swap: s.swap === true, sound: share(s.sound, START.sound), music: share(s.music, START.music), radio: songOf(String(s.radio))?.id ?? "", riders: STARTERS.map((d, i) => tidy(from[i], d, open(i))), typed: [0, 1].map(i => { const t: unknown = Array.isArray(s.typed) ? s.typed[i] : null; return typeof t === "string" ? cleanName(t) : null; }), met: s.met === true, steerAssist: [0, 1].map(i => Array.isArray(s.steerAssist) && s.steerAssist[i] === true) as Settings["steerAssist"], controls: [0, 1].map(i => { const c: unknown = Array.isArray(s.controls) ? s.controls[i] : null; return c === "keys" || c === "pad" || c === "touch" ? c : null; }) as Choice },
+    settings: { route:one(Object.keys(ROUTES) as Route[],s.route,START.route), realStart:one(STARTS,s.realStart,"cabin"), track, toured: true, players: one([1, 2] as const, s.players, START.players), laps: one([1, 2, 3, 5], s.laps, START.laps), rivals: one([0, 3, 5, 6], s.rivals, START.rivals), level: one(TIERS.map(t => t.id), s.level, START.level), night: s.night === true, weather: one(Object.keys(WEATHER) as Weather[], s.weather, START.weather), horses: s.horses === true, speed: Object.fromEntries(MAPS.filter(l => speeds[l.id] === !l.fast).map(l => [l.id, !l.fast])), boom: MAPS.map(l => l.id).filter(id => Array.isArray(s.boom) && s.boom.includes(id)), split: one(Object.keys(SPLITS) as Split[], s.split, s.side === true ? "columns" : START.split), swap: s.swap === true, sound: share(s.sound, START.sound), music: share(s.music, START.music), radio: songOf(String(s.radio))?.id ?? "", riders: STARTERS.map((d, i) => tidy(from[i], d, open(i))), typed: [0, 1].map(i => { const t: unknown = Array.isArray(s.typed) ? s.typed[i] : null; return typeof t === "string" ? cleanName(t) : null; }), met: s.met === true, steerAssist: [0, 1].map(i => Array.isArray(s.steerAssist) && s.steerAssist[i] === true) as Settings["steerAssist"], controls: [0, 1].map(i => { const c: unknown = Array.isArray(s.controls) ? s.controls[i] : null; return c === "keys" || c === "pad" || c === "touch" ? c : null; }) as Choice },
     best: Object.fromEntries(Object.entries(isObject(r.best) ? r.best : {}).filter((e): e is [string, number] => typeof e[1] === "number" && e[1] > 0)),
   };
 }
@@ -241,11 +241,19 @@ export class Map2 {
     if (this.route) {
       for (const road of w.roads) {
         const trail=road.kind==="trail", piste=road.kind==="piste";
-        c.lineWidth=piste ? 4 : road.width!>7 ? 3.5 : trail ? 1.9 : 1.25;
+        const west = trail && (road.name === "Sand Mountain" || road.name === "Aspen Bowl" || road.name === "Mill Creek");
+        c.lineWidth=piste ? 4 : road.width!>7 ? 3.5 : west ? 3.1 : trail ? 1.9 : 1.25;
         c.strokeStyle=piste ? "#eefcff" : trail ? "#006b6c" : "#43586f";
-        c.setLineDash(trail ? [4,3] : []);
+        c.setLineDash(west ? [7,4] : trail ? [4,3] : []);
         c.beginPath();
         for (const [x,n] of road.line) c.lineTo((x-x0)/DOT,(-n-z0)/DOT);
+        if (west) {
+          c.save();
+          c.strokeStyle = "#f4ffff";
+          c.lineWidth += 2;
+          c.stroke();
+          c.restore();
+        }
         c.stroke();
       }
       c.setLineDash([]);
@@ -288,21 +296,30 @@ export class Map2 {
     const { base: b } = this, k = this.big ? 2 : 4; if (to.width !== b.width * k) { to.width = b.width * k; to.height = b.height * k; } const c = to.getContext("2d"); if (!c) return; c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, b.width, b.height); if (this.network && route && route!==this.route) {
       c.drawImage(this.network,0,0); this.highlight(c,route);
     } else c.drawImage(b,0,0);
-    const s = this.big ? b.width / 460 : 0.6, on = (d: Dot) => { c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT); c.scale(s, s); drawDot(c, 0, 0, d); c.restore(); }; for (const d of [...dots.filter(d => !d.player), ...this.signs]) on(d);
+    const s = route ? b.height / 850 : this.big ? b.width / 460 : 0.6, on = (d: Dot) => { c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT); c.scale(s, s); drawDot(c, 0, 0, d); c.restore(); }; for (const d of [...dots.filter(d => !d.player), ...this.signs]) on(d);
+    const labels: { x:number; y:number; half:number }[] = [];
     if (this.big) {
       if (route && route!=="circuit") on({x:3440,z:-1864,sign:"finish",color:"#fff",r:10,dx:1,dz:-.2});
       c.font=`800 ${(route ? 12 : 11)*s}px system-ui, sans-serif`; c.textAlign="center"; c.lineJoin="round";
       for (const [name,[x,north]] of (route ? landmarks : TOWNS)) {
         const half=c.measureText(name).width/2+8*s;
         const X=Math.max(half,Math.min(b.width-half,(x-this.x0)/DOT));
-        const Y=(-north-this.z0)/DOT+(name==="HAHNS PEAK" || name==="FREESTYLE PARK" || name==="LAKE DAM" ? -11 : name==="BOB & DODY’S" ? 39 : 21)*s;
-        if (route && name!=="BOB & DODY’S" && name!=="SLO") on({x,z:-north,color:name.includes("LIFT")?"#c899ff":"#fff",r:4});
+        const above = ["HAHNS PEAK","FREESTYLE PARK","LAKE DAM","TREE FORK"].includes(name);
+        const Y=(-north-this.z0)/DOT+(above ? -11 : name==="BOB & DODY’S" ? 39 : 21)*s;
+        const highlight = name==="SAND MOUNTAIN" || name==="SLO OUTPOST";
+        if (route && name!=="BOB & DODY’S" && !(name==="SLO OUTPOST" && route!=="circuit"))
+          on({x,z:-north,color:highlight ? "#ffc233" : name==="MILL CREEK GAS" ? "#35d07f" : name.includes("LIFT")?"#c899ff":"#fff",r:highlight ? 7 : 4});
         c.lineWidth=4*s; c.strokeStyle="#0e1826"; c.strokeText(name,X,Y);
-        c.fillStyle="#fff"; c.fillText(name,X,Y);
+        c.fillStyle=highlight ? "#ffe283" : "#fff"; c.fillText(name,X,Y);
+        labels.push({x:X,y:Y,half});
       }
     }
     if (this.big) for (const d of dots) if (d.label) {
-      const half=c.measureText(d.label).width/2+8*s, X=Math.max(half,Math.min(b.width-half,(d.x-this.x0)/DOT)), Y=(d.z-this.z0)/DOT-11*s;
+      const half=c.measureText(d.label).width/2+8*s, X=Math.max(half,Math.min(b.width-half,(d.x-this.x0)/DOT));
+      const base = (d.z-this.z0)/DOT;
+      const Y = [-11,22,-29,40].map(dy => base + dy*s).find(y =>
+        labels.every(l => Math.abs(y-l.y) >= 17*s || Math.abs(X-l.x) >= half+l.half)) ?? base-11*s;
+      labels.push({x:X,y:Y,half});
       c.lineWidth=4*s; c.strokeStyle="#0e1826"; c.strokeText(d.label,X,Y); c.fillStyle=d.color; c.fillText(d.label,X,Y);
     }
     for (const d of dots) if (d.player) on(d);
@@ -437,8 +454,9 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
       small ? null : el("div", { class: "lead" }, choose("Riders", "players", [["Solo", 1], ["Split screen", 2]], s.players, set(v => (s.players = v === "2" ? 2 : 1))), setup),
       choose("Track", "track", MAPS.map(l => [l.name, l.id]), s.track, v => { a.track(v); draw(); }),
       s.track === "real" ? choose("Ground race", "route", (Object.keys(ROUTES) as Route[]).map(k => [ROUTES[k], k]), s.route, set(v => { s.route = v as Route; a.track("real"); })) : null,
+      s.track === "real" ? choose("Free ride start", "start", STARTS.map(k => [STOPS[k].name, k]), s.realStart ?? "cabin", set(v => { s.realStart = v as RealStart; })) : null,
       small ? el("div", { class: "lead" }, fast, setup) : fast,
-      el("div", { class: "go" }, el("button", { class: "main", id: "go-race", click: () => a.play("race") }, "Race"), el("button", { class: "main", id: "go-quick", title: "One lap of Lake Launch. Score 1,000 by checkpoint 3.", click: () => a.play("quick") }, "Quick Play"), a.prix ? el("button", { id: "go-prix", click: () => open("prix", "prix-start") }, el("span", {}, "Grand Prix"), el("small", {}, a.prix.label())) : null, go("rings", "Ring race", ringed === s.track ? "" : `${levelOf(ringed).name} · ${speedName(fastRace(s, ringed))}`), go("ride", "Free ride"), small ? null : go("pvp", "PvP", `Two riders · ${levelOf("quay").name}`), go("ski", "Ski park"), go("school", "Ride school"), go("cabin", "Visit the cabin")),
+      el("div", { class: "go" }, el("button", { class: "main", id: "go-race", click: () => a.play("race") }, "Race"), el("button", { class: "main", id: "go-quick", title: "One lap of Lake Launch. Score 1,000 by checkpoint 3.", click: () => a.play("quick") }, "Quick Play"), a.prix ? el("button", { id: "go-prix", click: () => open("prix", "prix-start") }, el("span", {}, "Grand Prix"), el("small", {}, a.prix.label())) : null, go("rings", "Ring race", ringed === s.track ? "" : `${levelOf(ringed).name} · ${speedName(fastRace(s, ringed))}`), go("ride", "Free ride", s.track === "real" ? STOPS[s.realStart ?? "cabin"].name : undefined), small ? null : go("pvp", "PvP", `Two riders · ${levelOf("quay").name}`), go("ski", "Ski park"), go("school", "Ride school"), go("cabin", "Visit the cabin")),
     ];
   };
   const rules = () => {
@@ -454,7 +472,7 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
   const settings = () => {
     how.replaceChildren(howTo, helpTable(a.kinds()),
       el("p", {}, "Menu · Race setup has the laps, rivals, weather and steer assist. Settings has the controls and the sound. Escape, or Circle on the controller (B on an Xbox one), brings you back to Play."),
-      el("p", {}, "Whole Valley Realistic · Follow the orange race line. Solid gray lines are roads, teal dashes are trails and purple marks the chairlifts. The resort and summit switchbacks are game additions. Map data © OpenStreetMap contributors, ODbL 1.0."),
+      el("p", {}, "Whole Valley Realistic · Choose a Free ride start at the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Gray roads, teal trails, purple lifts and orange race lines show the way. The resort and summit trails are game additions. Map data © OpenStreetMap contributors, ODbL 1.0."),
       el("p", {}, "500 mph races · Each map is designed for 500 mph or Standard, and Play shows which. The box above Race changes it for that map only. In a 500 mph Race or Ring race every snowmobile can reach 500 mph, rivals too. You need no tune and pay no points. The speed builds while you hold the gas on a long, clear stretch, so brake early for the bends. These races have their own best times and leaderboards."),
       el("p", {}, "Power-ups · Ride through one in a race to take it. The white snowball with the red pin gives you three exploding snowballs, thrown as usual, for about 20 seconds. The s'more fills the boost bar and makes your next boost last longer. The golden helmet protects you for 7 seconds, and its glow pulses when it is about to run out. What you hold shows by your speed. Each rider can take one from every row, once a lap."),
       el("p", {}, "Steer assist · In a race on the ground it turns you back in when you are about to leave the trail. A small arrow by your speed shows when. Gas, brake, boost and drift stay yours."),
