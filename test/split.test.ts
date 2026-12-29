@@ -1,13 +1,26 @@
 import { expect, test } from "bun:test";
-import { panes, type Split, SPLITS } from "../src/split";
+import { type Pane, panes, type Split, SPLITS } from "../src/split";
 import { keepClear, restore } from "../src/ui";
 test.each(Object.keys(SPLITS) as Split[])("%s: two pictures that stay on the screen and never cover each other, whichever way round", split => {
   const [a, b] = panes(2, split, false); expect(panes(2, split, true)).toEqual([b, a]);
   for (const [x, y, w, h] of [a, b]) { expect(Math.min(x, y)).toBeGreaterThanOrEqual(0); expect(x + w).toBeLessThanOrEqual(1); expect(y + h).toBeLessThanOrEqual(1); expect(w * h).toBeGreaterThan(0.35); }
   expect(a[0] + a[2] <= b[0] || b[0] + b[2] <= a[0] || a[1] + a[3] <= b[1] || b[1] + b[3] <= a[1]).toBe(true);
 });
-test("one player has the whole screen, and an old save keeps its side by side", () => {
-  expect(panes(1, "stagger", true)).toEqual([[0, 0, 1, 1]]); expect(restore({ settings: { side: true } }).settings).toMatchObject({ split: "columns", swap: false }); expect(restore({ settings: { split: "diagonal", swap: 1 } }).settings).toMatchObject({ split: "rows", swap: false });
+const LEFT: Pane = [0, 0, 0.5, 1], RIGHT: Pane = [0.5, 0, 0.5, 1], TOP: Pane = [0, 0.5, 1, 0.5], BOTTOM: Pane = [0, 0, 1, 0.5];
+const pictures = (settings: object, players = 2) => { const s = restore({ settings }).settings; return panes(players, s.split, s.swap); };
+test.each([null, {}, { settings: null }, { settings: {} }, { settings: { players: 2 } }, { settings: { split: "diagonal", swap: 1 } }, { settings: { split: null } }, { settings: { side: "false" } }])("%j starts side by side, player 1 on the left", raw => {
+  const s = restore(raw).settings; expect(s).toMatchObject({ split: "columns", swap: false }); expect(panes(2, s.split, s.swap)).toEqual([LEFT, RIGHT]);
+});
+test.each((Object.keys(SPLITS) as Split[]).flatMap(split => [false, true].map(swap => ({ split, swap }))))("a saved choice of %j is kept", choice => {
+  for (const old of [{}, { side: true }, { side: false }]) expect(restore({ settings: { ...choice, ...old } }).settings).toMatchObject(choice);
+});
+test("an old save keeps its layout, and swapping trades the places", () => {
+  expect(pictures({ side: true })).toEqual([LEFT, RIGHT]); expect(pictures({ side: false })).toEqual([TOP, BOTTOM]);
+  expect(pictures({ swap: true })).toEqual([RIGHT, LEFT]); expect(pictures({ side: false, swap: true })).toEqual([BOTTOM, TOP]);
+});
+test("one player is the default and has the whole screen in every layout", () => {
+  expect(restore(null).settings.players).toBe(1);
+  for (const split of [undefined, ...Object.keys(SPLITS)]) for (const swap of [false, true]) expect(pictures({ split, swap }, 1)).toEqual([[0, 0, 1, 1]]);
 });
 test("a close encounter remains visible beyond both arrows in the direction of travel", () => {
   const riders = [{ x: 0, y: 0, gap: 40 }, { x: 0, y: -32, gap: 34.5 }];

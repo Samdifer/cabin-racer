@@ -77,7 +77,7 @@ Selecting a course changes the picture and route preview. The game builds the te
 - **Three horses**, Biscuit, Pepper and Snowball, stand at the rail near the cabin. They walk, run and jump, and go anywhere a sled can. The binoculars work from the saddle.
 - **Visit the cabin** to open the door, pull all 391 pieces apart, watch it being built, or walk inside.
 - **Road view.** The camera behind your sled or rainbow horse sits higher and looks down 5 to 10 degrees more steeply, so you see more road past the rider. PvP keeps its own view.
-- **One or two players.** Two players share the screen: top and bottom, side by side or staggered, and you choose who gets which picture. Choose **Play → More modes → Split screen**, then change the layout under **Settings** or while paused.
+- **One or two players.** Two players share the screen side by side, Player 1 on the left. Choose **Play → More modes → Split screen** to start. To switch to **Top and bottom** or **Staggered**, or to swap places, use **Settings** or the pause screen. Your choice is saved.
 
 ## Visit the village
 

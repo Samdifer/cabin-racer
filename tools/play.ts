@@ -46,6 +46,20 @@ const home = async () => { await p.evaluate("(()=>{const g=cabinRacer;g.pose=nul
 /** A still camera at a spot given by an expression, looking at another. */
 const pose = (from: string, at: string, fov = 40) => p.evaluate(`(()=>{const g=cabinRacer,c=g.cabin.y,h=(x,z,up)=>[x,g.height(x,z)+up,z];g.pose={from:${from},at:${at},fov:${fov}}})()`), bare = (on: boolean) => p.evaluate(`document.getElementById("ui").style.visibility=${on ? '"hidden"' : '""'}`);
 const js = (s: string) => p.evaluate(s), press = async (i: number, ms = 90) => { await js(`hold(${i},1)`); await wait(ms); await js(`hold(${i},0)`); await wait(60); }, focus = () => js("document.activeElement?.id || document.activeElement?.textContent") as Promise<string>;
+const box = async (at: string, n = 0) => { const r = await p.locator(at).nth(n).boundingBox(); if (!r) throw Error(at + " is not on the screen"); return r; };
+type Rect = Awaited<ReturnType<typeof box>>;
+const holds = (name: string, a: Rect, b: Rect) => { if (a.x < b.x - 1 || a.y < b.y - 1 || a.x + a.width > b.x + b.width + 1 || a.y + a.height > b.y + b.height + 1) throw Error(`${name} outside its rider’s view`); };
+const mapsFit = async (places: [number, number, number, number][]) => {
+  const { width, height } = p.viewportSize()!;
+  for (const [i, [x, y, w, h]] of places.entries()) {
+    const hud = await box(".hud", i), panel = await box(`.rider-panel[data-seat="${i}"]`);
+    if ([hud.x - x * width, hud.y - y * height, hud.width - w * width, hud.height - h * height].some(d => Math.abs(d) > 1)) throw Error(`Rider ${i + 1} has the wrong part of the screen: ${JSON.stringify(hud)}`);
+    holds("map", panel, hud);
+    const aspect = await js(`cabinRacer.stage.views[${i}].cam.aspect`) as number;
+    if (!Number.isFinite(aspect) || Math.abs(aspect - hud.width / hud.height) > 0.001) throw Error(`Camera ${i + 1} does not fit its view`);
+    for (const name of level === "real" ? ["close", "pin", "hunt"] : ["close", "pin"]) holds(name, await box(`#rider-${i}-${name}`), panel);
+  }
+};
 const beat = () => js("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))");
 const tap = (button: number, rider: number, seen: string) => js(`new Promise((done,fail)=>{
   const end=performance.now()+15000, drop=()=>hold(${button},0,${rider}), look=()=>{
@@ -198,17 +212,43 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     try {
       await p.setViewportSize({ width: 568, height: 320 });
       await pic("two-maps-568");
-      for (const i of [0, 1]) {
-        const pane = await p.locator(`.rider-panel[data-seat="${i}"]`).boundingBox();
-        for (const name of level === "real" ? ["pin", "hunt"] : ["pin"]) {
-          const button = await p.locator(`#rider-${i}-${name}`).boundingBox();
-          if (!pane || !button || button.y + button.height > pane.y + pane.height) throw Error(name + " outside rider " + (i + 1));
-        }
-      }
+      await mapsFit([[0, 0, 1, 0.5], [0, 0.5, 1, 0.5]]);
     } finally { await p.setViewportSize(size); }
     await p.keyboard.press("Slash"); await p.waitForSelector("#rider-1-map", { state: "detached" });
     await p.waitForSelector("#rider-0-map");
     console.log("Each keyboard half opens, navigates and closes its own map");
+  },
+  async sides() {
+    if (phone) return;
+    const reload = async () => { await p.reload({ timeout: 90000 }); await p.waitForFunction("window.cabinRacer && !document.getElementById('load')", null, { timeout: 90000 }); };
+    const size = p.viewportSize()!;
+    const saved = await p.evaluate(() => localStorage.getItem("cabin-racer"));
+    try {
+      await p.evaluate(() => localStorage.removeItem("cabin-racer"));
+      await reload(); await home();
+      await pick("players-2"); await pick("go-ride");
+      await p.waitForFunction("cabinRacer.players.length === 2 && cabinRacer.controls.playing");
+      await p.keyboard.press("m"); await p.keyboard.press("'");
+      await p.waitForSelector("#rider-0-map"); await p.waitForSelector("#rider-1-map");
+      for (const view of [size, { width: 320, height: 568 }, { width: 844, height: 390 }, { width: 568, height: 320 }]) {
+        await p.setViewportSize(view); await pic(`sides-${view.width}`);
+        await mapsFit([[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]]);
+      }
+      for (const i of [0, 1]) {
+        const button = (name: string) => p.locator(`#rider-${i}-${name}`);
+        await button("pin").click();
+        await button(i ? "right" : "left").click();
+        await button("pin").click(); await button("close").click();
+        await p.locator(".hud .next.pin").nth(i).waitFor();
+        holds("pin distance", await box(".hud .next.pin", i), await box(".hud", i));
+      }
+      await pic("sides-pins");
+    } finally {
+      await p.setViewportSize(size);
+      await p.evaluate(value => value === null ? localStorage.removeItem("cabin-racer") : localStorage.setItem("cabin-racer", value), saved);
+      await reload();
+    }
+    console.log("A fresh profile starts side by side, with each camera, map and pin in its own half");
   },
   async pads() {
     const panel = (i: number, page: string) => `document.querySelectorAll(".hud")[${i}].querySelector('.rider-panel[data-seat="${i}"][data-page="${page}"]')`, shut = (i: number) => `!document.querySelector('.rider-panel[data-seat="${i}"]')`;
@@ -244,7 +284,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     const time = await js("cabinRacer.sim.time"); await wait(200); if (await js("cabinRacer.sim.time") !== time) throw Error("Controller loss did not pause the ride");
     await js("padOn(true,true)"); await pick("resume"); await p.waitForFunction("cabinRacer.controls.playing"); await drive(1); await js("hold(7,0,1)");
     console.log("Controller loss from the maps paused both riders, reconnected and resumed");
-    await home(); await js("padOn(false)"); await pick("split-rows"); await pick("players-1");
+    await home(); await js("padOn(false)"); await pick("players-1");
   },
   async editors() {
     const lit = (i: number) => `document.querySelector('.build-pane[data-seat="${i}"] .seat-focus')`, name = (i: number) => p.locator(`#p${i}-name`).inputValue(), checked = (id: string) => `!!document.querySelector("#${id}:checked")`;
@@ -543,7 +583,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
   async cabin() { await pick("players-1"); await pick("go-cabin"); await wait(700); await p.click("text=Front door"); await wait(1200); await pic("cabin"); await p.click("text=Pull apart"); await wait(1900); await pic("cabin-apart"); await p.click("text=Pull apart"); await p.click("text=Build it"); await wait(6500); await pic("cabin-build"); await p.locator("input[type=range]").fill(String(83)); await p.click("text=Walk inside"); await wait(700); await pic("walk-porch");
     const at = () => p.evaluate("(()=>{const w=cabinRacer.players[0].walker;return [w.x,w.y-cabinRacer.cabin.y,w.z,w.yaw].map(v=>v.toFixed(1)).join()})()"), hold = async (k: string, ms: number) => { await p.keyboard.down(k); await wait(ms); await p.keyboard.up(k); }; console.log("porch", await at()); await pic("walk-stairs"); await hold("w", 1500); console.log("stairs", await at()); await wait(300); await pic("walk-top");
     await p.evaluate("(()=>{const w=cabinRacer.players[0].walker;w.put(-3.2,-5.5,Math.PI,cabinRacer.cabin.y+5.2)})()"); await wait(300); console.log("deck", await at(), await p.locator(".prompt").textContent()); await pic("walk-door"); await hold("w", 550); console.log("in", await at(), await p.locator(".prompt").textContent()); await wait(500); await pic("walk-in"); await hold("a", 580); await wait(500); console.log("room", await at(), await p.locator(".prompt").textContent()); await pic("walk-in2"); await hold("w", 900); console.log("across", await at(), await p.locator(".lap").textContent()); await pic("walk-in3"); },
-  async night() { await pick("players-2"); await pick("split-columns"); await pick("night-1"); await wait(500); await pic("night-menu"); await p.click("#go-race"); await green(); await p.keyboard.down("w"); await p.keyboard.down("ArrowUp"); await wait(2400); await pic("night-side"); await p.keyboard.up("w"); await p.keyboard.up("ArrowUp"); await home(); await pick("split-rows"); await pick("night-0"); await pick("players-1"); },
+  async night() { await pick("players-2"); await pick("split-columns"); await pick("night-1"); await wait(500); await pic("night-menu"); await p.click("#go-race"); await green(); await p.keyboard.down("w"); await p.keyboard.down("ArrowUp"); await wait(2400); await pic("night-side"); await p.keyboard.up("w"); await p.keyboard.up("ArrowUp"); await home(); await pick("night-0"); await pick("players-1"); },
   async extras() { await pick("players-2"); await p.click("#go-ride"); await wait(700); const put = (i: number, x: number, z: number, yaw: number) => p.evaluate(`cabinRacer.sim.put(cabinRacer.players[${i}].sled,${x},${z},${yaw})`), toast = (i: number) => p.locator(".toast").nth(i).textContent();
     await put(0, -32, 3.1, Math.PI / 2); await put(1, 26, -48, Math.PI); await p.keyboard.down("w"); await p.keyboard.down("ArrowUp"); await wait(1100); await p.keyboard.up("ArrowUp"); console.log("baby moose P2:", await toast(1), "|", await p.locator(".lap").first().textContent()); await wait(500); await p.keyboard.up("w"); await wait(300); await pic("garage"); console.log("garage", await state());
     await p.evaluate("(()=>{for(const q of cabinRacer.players)q.sled.vx=q.sled.vz=0})()"); await p.keyboard.press(".", { delay: 80 }); await wait(400); const off = await state(); await p.keyboard.press(".", { delay: 80 }); await wait(400); console.log("P2 off", off.includes('"foot":true'), "back on", !(await state()).includes('"foot":true')); await p.keyboard.down("s"); await wait(1500); await p.keyboard.up("s"); console.log("backed out", await state());
@@ -931,8 +971,17 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
   },
   /** Every way to share the screen, and the button to press when buried. */
   async layouts() {
-    await pick("players-2"); await wait(200); await pic("layout-menu"); for (const [split, swap] of [["rows", 0], ["columns", 0], ["stagger", 0], ["stagger", 1]] as const) { await pick(`split-${split}`); await pick(`swap-${swap}`); await p.click("#go-race"); await green(); await p.keyboard.down("w"); await wait(1500); await p.keyboard.up("w"); await js("cabinRacer.players[1].sled.buried=true"); await wait(400); await pic(`layout-${split}-${swap}`); console.log(split, swap, await fps()); if (split === "stagger" && swap) { await p.keyboard.press("Escape"); await wait(300); await pic("layout-pause"); await pick("split-columns"); await wait(300); await pic("layout-changed"); } await home(); } await pick("split-rows"); await pick("swap-0"); await pick("players-1");
-    await js("padOn(true)"); await p.click("#go-ride"); await wait(700); await placeMe(300, 0, 0); await js("cabinRacer.players[0].sled.buried=true"); await wait(500); await pic("button-pad"); for (let k = 0; k < 40 && await js("cabinRacer.players[0].sled.buried"); k++) await press(3, 50); console.log("dug out with Triangle", !(await js("cabinRacer.players[0].sled.buried"))); await wait(1500); await press(3); await wait(400); console.log("on foot", await js("cabinRacer.players[0].walker.onFoot")); await js("hold(0,1)"); await wait(150); console.log("Cross jumps", await js("cabinRacer.players[0].walker.flying")); await js("hold(0,0)"); await js("tilt(1,-1)"); await wait(1500); await js("tilt(1,0)"); await pic("foot-pad"); console.log(await p.locator(".prompt").textContent()); await js("padOn(false)");
+    await pick("players-2"); await wait(200); await pic("layout-menu"); for (const [split, swap] of [["rows", 0], ["columns", 0], ["stagger", 0], ["stagger", 1]] as const) { await pick(`split-${split}`); await pick(`swap-${swap}`); await p.click("#go-race"); await green(); await p.keyboard.down("w"); await wait(1500); await p.keyboard.up("w"); await js("cabinRacer.players[1].sled.buried=true"); await wait(400); await pic(`layout-${split}-${swap}`); console.log(split, swap, await fps()); if (split === "stagger" && swap) { await p.keyboard.press("Escape"); await wait(300); await pic("layout-pause"); await pick("split-columns"); await wait(300); await pic("layout-changed"); } await home(); } await pick("players-1");
+    await js("padOn(true)"); await p.click("#go-ride"); await wait(700); await placeMe(300, 0, 0);
+    const buried = "cabinRacer.players[0].sled.buried";
+    await js(buried + "=true"); await wait(500); await pic("button-pad");
+    for (let k = 0; k < 40 && await js(buried); k++) await press(3, 50);
+    if (await js(buried)) throw Error("Triangle did not dig the sled out");
+    await p.locator(".prompt").filter({ hasText: "Get off" }).waitFor();
+    await tap(3, 0, "cabinRacer.players[0].walker.onFoot");
+    await tap(0, 0, "cabinRacer.players[0].walker.flying");
+    console.log("Triangle dug out and dismounted, Cross jumped");
+    await js("tilt(1,-1)"); await wait(1500); await js("tilt(1,0)"); await pic("foot-pad"); console.log(await p.locator(".prompt").textContent()); await js("padOn(false)");
   },
   async tour() { await pick("players-1"); await p.click("#go-race"); await robot(); await skip(5); for (let i = 0; i < 6; i++) { await skip(9); await wait(250); await pic(`tour-${i}`); } console.log("tour", await state(), await fps()); },
   async finish() { await pick("players-1"); await pick("laps-1"); await p.click("#go-race"); await robot(); await skip(26); await pic("race-a"); await skip(16); await pic("race-b"); await skip(20); await pic("race-c"); await skip(35); console.log("finish", await state()); await wait(4200); await pic("results"); console.log(await p.locator(".sheet").innerText().catch(() => "no results")); },
@@ -942,7 +991,11 @@ const jump = (i: number) => p.evaluate(`(()=>{const g=cabinRacer,c=g.camps[${i}]
 const view = () => js("(()=>{const q=cabinRacer.players[0],m=q.chase.cam.matrixWorld.elements,yaw=q.walker.onFoot?q.walker.yaw:q.sled.yaw,d=Math.atan2(-m[8],m[10])-yaw;return `${Math.round((d-2*Math.PI*Math.round(d/2/Math.PI))*57.3)} across, ${Math.round(-Math.asin(m[9])*57.3)} up`})()"), aim = async (x: number, y: number, ms: number) => { await js(`tilt(2,${x});tilt(3,${y})`); await wait(ms); await js("tilt(2,0);tilt(3,0)"); await wait(80); };
 /** Let the rivals' own driver steer the human sleds, and run the game faster than real time. */
 const robot = () => p.evaluate("(()=>{const s=cabinRacer.sim,o=s.step.bind(s);s.step=()=>o(s.sleds.filter(q=>q.human>=0).sort((a,b)=>a.human-b.human).map(q=>s.autopilot(q)))})()"), skip = (sec: number) => p.evaluate(`(async()=>{for(let i=0;i<${sec}*10;i++){cabinRacer.advance(.1);if(i%8===0)await new Promise(r=>setTimeout(r))}})()`);
-for (const n of want.length ? want : Object.keys(scenes).filter(n => n !== "touch")) { await home(); await scenes[n](p); }
+const layout = await js("({split:cabinRacer.set.split,swap:cabinRacer.set.swap})");
+for (const n of want.length ? want : Object.keys(scenes).filter(n => n !== "touch")) {
+  await js(`Object.assign(cabinRacer.set,${JSON.stringify(layout)})`);
+  await home(); await scenes[n](p);
+}
 await b.close();
 if (bad.length) throw Error("PROBLEMS\n" + [...new Set(bad)].join("\n"));
 console.log("no page errors");

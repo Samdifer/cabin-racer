@@ -46,7 +46,7 @@ try {
             Object.defineProperty(stage,key,{configurable:true,get:()=>key==="scale"?scale:1,set(){}});
           }
           Object.assign(g.set,{rivals:6,level:2,players:["split","rainbow2","both"].includes(scene)?2:1,
-            horses:scene.startsWith("rainbow"),weather:["blizzard","both"].includes(scene)?"blizzard":"fair",night:scene==="night",split:"rows"});
+            horses:scene.startsWith("rainbow"),weather:["blizzard","both"].includes(scene)?"blizzard":"fair",night:scene==="night"});
           g.start(scene==="air"?"rings":scene==="ride"?"ride":scene==="ski"?"ski":"race");
           sim.count=0;
           if(scene!=="air"&&scene!=="ride"&&scene!=="ski") {
