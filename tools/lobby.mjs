@@ -25,12 +25,13 @@ try {
   await p.waitForFunction("document.querySelector('.postcard img').naturalWidth>0");
   await shot("home");
   await p.click("#choose-course");
+  const initialPage=await p.evaluateHandle(()=>document);
   const sample=await p.evaluate(async ()=>{
     const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
     const tracks=Array.from(document.querySelectorAll("input[name=track]"), t=>t.value);
     if(tracks.length<6)throw Error("track count "+tracks.length);
     for(let i=0;i<8;i++)await frame();
-    const times=[],cost=[],seen=new Set(), start=performance.timeOrigin;
+    const times=[],cost=[],seen=new Set();
     for(let i=0;i<150;i++){
       const t=await frame(), id=tracks[i%tracks.length], begin=performance.now();
       document.getElementById("track-"+id).click();
@@ -41,7 +42,7 @@ try {
       times.push(t);
     }
     const dist=a=>{a.sort((x,y)=>x-y);return [a[Math.floor(a.length*.5)],a[Math.floor(a.length*.95)],a[a.length-1]].map(v=>+v.toFixed(2))};
-    return {start,seen:[...seen],count:tracks.length,frames:times.length,frame_ms:dist(times.slice(1).map((t,i)=>t-times[i])),swap_ms:dist(cost),
+    return {seen:[...seen],count:tracks.length,frames:times.length,frame_ms:dist(times.slice(1).map((t,i)=>t-times[i])),swap_ms:dist(cost),
       terrain:!!window.cabinRacer,...proof};
   });
   console.log(label,sample);
@@ -61,7 +62,7 @@ try {
     await p.click(".logbook .back");
   }
   await p.keyboard.press("m"); await p.waitForSelector("#map-screen",{state:"detached"});
-  assert(await p.evaluate(s=>performance.timeOrigin===s&&!window.cabinRacer&&proof.decodes===0,sample.start));
+  assert(await p.evaluate(original=>document===original&&!window.cabinRacer&&proof.decodes===0,initialPage));
   if(phone){
     await p.setViewportSize({width:390,height:844}); await shot("portrait");
     await track("real");
@@ -108,7 +109,7 @@ try {
     await p.waitForSelector("#load",{state:"detached"});
     await p.press("#name","Enter"); await p.getByText("I know how to ride",{exact:true}).click();
     await p.waitForSelector("#map-button");
-    assert(await p.evaluate(s=>performance.timeOrigin===s&&cabinRacer.level.id==="quay"&&cabinRacer.sim.phase==="grid"&&proof.decodes>0,sample.start));
+    assert(await p.evaluate(original=>document===original&&cabinRacer.level.id==="quay"&&cabinRacer.sim.phase==="grid"&&proof.decodes>0,initialPage));
     await p.click("#map-button");await p.waitForSelector("#map-screen canvas");await shot("race-map");await p.click("#close-map");
     await p.keyboard.press("Escape");
     await p.getByRole("button",{name:"Menu",exact:true}).click();
