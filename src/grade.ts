@@ -10,6 +10,8 @@ export interface Roadbed {
   spacing: number;
 }
 
+export const isClimb = ({kind,name}: Road) => kind==="trail" && ["Sand Mountain","Aspen Bowl","Mill Creek"].includes(name);
+
 function resample(road: Road) {
   const p = road.line, d = [0];
   for (let i=1;i<p.length;i++) d.push(d[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
@@ -48,6 +50,7 @@ export function grade(roads: Road[], grid: Land, h: Float32Array, kind: Uint8Arr
     // At a junction the through road determines the elevation of the approach.
     if (!highway && road.width!>=7) { nearest.fill(0); highway=true; }
     const half=road.width!*.5, reach=half+ (road.kind==="piste" ? 14 : half+7);
+    const ungraded=isClimb(road) ? new Map<number,number>() : undefined;
     for(let k=1;k<x.length;k++) {
       const ax=x[k-1], az=z[k-1], dx=x[k]-ax,dz=z[k]-az, length2=dx*dx+dz*dz;
       if (length2<.00001) continue;
@@ -63,8 +66,10 @@ export function grade(roads: Road[], grid: Land, h: Float32Array, kind: Uint8Arr
         if (nearest[o]>weight) continue;
         nearest[o]=weight;
         const top=lerp(y[k-1],y[k],at);
-        const edge=smooth(half+1.4,reach,d);
-        h[o]=lerp(top,h[o],edge);
+        const original=ungraded?.get(o) ?? h[o];
+        ungraded?.set(o,original);
+        const edge=ungraded ? smooth(cell*.5,cell*4,d) : smooth(half+1.4,reach,d);
+        h[o]=lerp(top,original,edge);
         if (d<=half+cell*.52) kind[o]=128+packed;
       }
     }

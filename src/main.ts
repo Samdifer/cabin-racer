@@ -1,15 +1,22 @@
 import { Previews } from "./previews";
+import { atButcher, fieldAction, fieldNote, nextStop, type TrailGoal, travel } from "./expedition";
+import { cargo, GameAnimals } from "./gameAnimals";
+import { GAME, type Species } from "./pantry";
+import { Town } from "./town";
+import { huntMap, type Hunting } from "./huntMap";
+import { type Service, visitPanel } from "./visitPanel";
 import { breedCount, drinkCocoa, FAST, Logbook, type RecordRun, type Sighting } from "./logbook";
 import { lapKey, lapRoute } from "./laps";
-import { credit, type Fact, skiStreak, wantsPhoto } from "./jobs";
+import { credit, type Fact, pictured, skiStreak, wantsPhoto } from "./jobs";
 import { jobSheet } from "./jobsheet";
 import { type Loadout, logButtons } from "./journal";
-import { destinations, mapKeys, mapPaper, type Page as MapPage, type RiderPanel, riderPanel } from "./panel";
-import { keepPhoto, snapshot } from "./photos";
+import { destinations, mapKeys, mapPaper, type Page as MapPage, type RiderPanel, riderPanel, trailKeys } from "./panel";
+import { keepPhoto, shootLegend, snapshot } from "./photos";
 import { connect } from "./arcade";
 import { arcadeNews, onlinePages } from "./boards";
-import { arm as mountGuns, Tracers } from "./arms";
-import { beside, type Fighter, HP, KILLS, Match, obstacles, openers, type Pair, point, type Zone } from "./pvp";
+import { armSled, armWalker, Tracers } from "./arms";
+import { RideArms } from "./rideArms";
+import { beside, type Fighter, HP, KILLS, Match, obstacles, openers, type Pair, point, Practice, type Shot, type ShotEvent, type Zone } from "./pvp";
 import { connectTouchpad } from "./touchpad";
 import { FISH } from "./fishing";
 import type { Line as FishingLine } from "./icefishers";
@@ -36,6 +43,7 @@ import { Calves, Crowd } from "./extras";
 import { type Flight, Triple } from "./flight";
 import { Fx } from "./fx";
 import { Gates } from "./gates";
+import { dismount, underCover } from "./garage";
 import { Gaze } from "./gaze";
 import { Groomer } from "./groomer";
 import { Controls, type Hands, type Scheme, xbox } from "./input";
@@ -72,7 +80,7 @@ import { Tuner } from "./tune";
 import { dropFor, HEAVE, HEAVE_ROPED, Tom } from "./tom";
 import { type Offer, Touch } from "./touch";
 import { gateHalf, STEP } from "./track";
-import { awardTable, board, builder, duelSheet, el, fastRace, type Garage, Hud, load, Map2, menu, type Mode, nowPlaying, nth, type Page, pauseSheet, radioMoved, results, rich, riderName, riderRenamed, save, type Settings, startsAt, type Tab, tomCard } from "./ui";
+import { awardTable, board, builder, duelSheet, el, fastRace, type Garage, Hud, load, Map2, menu, type Mode, nowPlaying, nth, type Page, pauseSheet, type Pinned, radioMoved, results, rich, riderName, riderRenamed, save, type Settings, startsAt, type Tab, tomCard } from "./ui";
 import { bearing, clamp, clock as lapTime, damp, smooth, wrapAngle } from "./util";
 import { Fleet, type Vehicle } from "./vehicles";
 import { Walker } from "./walk";
@@ -80,7 +88,7 @@ import { Chairlifts } from "./chairlift";
 import { ParkRun, dropIn } from "./downhill";
 import { blast, birdsMuted, gale, Outline, soak, spray } from "./weather";
 import { type Mover, Wildlife } from "./wildlife";
-import { Legends } from "./legends";
+import { Legends, LEGENDS, WHO, type Who as Legend } from "./legends";
 import { Lanterns } from "./lanterns";
 import { BASE, type Phase, Rangers } from "./rangers";
 import { Craters } from "./crater";
@@ -88,14 +96,19 @@ import { type Job, jobPanel, Shifts } from "./shifts";
 import { buildWorld, edge, height, ICE, kindAt, PLATE } from "./world";
 
 declare const HOSTED: boolean;
-interface Player {
+interface Player extends Pinned {
+  arms?: RideArms;
+  trip?: TrailGoal;
+  load?: THREE.Object3D;
+  warmUntil?: number;
+  service?: { kind: Service["kind"]; fridge?: string };
   /** When the goal of Quick Play was won or missed, in race seconds. */ judged?: number;
   borrowed?: { v: Vehicle; sled: Sled; rig: Rig };
   chair?: ReturnType<Chairlifts["board"]> & {lift:number};
   descent?: ParkRun;
   destination?: Destination;
   byPump?: boolean;
-  skiStreak?: number; shot?: string;
+  skiStreak?: number; shot?: { bird: string } | { legend: Legend };
   walking: { x: number; z: number }; hitUntil: number; missile?: THREE.Object3D;
   thrown?: number; banked: number; goalBest: number; goalBanked: boolean; recordedRun: RecordRun | null; runBeforePageHide?: RecordRun; combo: number; trickAt: number; logs: number; saw: { tree: number; pulls: number }; line: { line: FishingLine; centered: boolean; x: number; z: number } | null; /** Three quick presses, the camera up there, until when the prompt explains flying, and whether they flew in the last frame. */ triple: Triple; sky: Sky; air: number; aloft: boolean; swift: boolean; /** Has been told that the air no longer carries them. */ stalled: boolean; nextStep: number; /** The throw button was down in the last frame. */ held: boolean; /** Has been told that this is the edge of the map. */ over: boolean; /** Until when the prompt explains how to ski. */ learn: number; /** In the air on skis. */ up: boolean; jumping: boolean; charged: boolean; braking: boolean; sled: Sled; rig: Rig; chase: Chase; gaze: Gaze; walker: Walker; hud: Hud; flash: number; lesson: Lesson | null; /** Seconds spent going the wrong way. */ astray: number; /** Tom Collins makes no more remarks before this moment. */ hush: number; /** The porch or fishing camp this rider is passing, and their place in the race a moment ago. */ by: Stand | null; was: number; /** How far the camera has swung out to watch a rescue, 0 to 1. */ swing: number; /** Has called Tom, but is still in the air. */ sos: boolean; /** Snow on this rider's screen, 0 to 1. */ visor: number; /** The binoculars were taken out with a button, that button was down in the last frame, how far they are up (0 to 1), where they point and the bird or wild horse in the middle. */ spy: boolean; looked: boolean; zoom: number; aim: { yaw: number; pitch: number }; seen: Target | null; /** The bird Eric spoke of, and until when the star shows it. */ hint: Bird | null; hintEnd: number; tank: Tank; /** Loretta has said hello, and does not again until you have been away. */ guest: boolean; /** Until when the camera stays on the tree. */ admire: number; shaken: number; served?: boolean }
 /** People beside the trail who have something to say when a sled comes by. */
@@ -122,6 +135,7 @@ audio.tune(set.radio);
 controls.want = set.controls;
 let atlas: HTMLElement | null = null;
 const riderPanels: (RiderPanel | null)[] = [null, null];
+let town: Town | undefined, animals: GameAnimals | undefined;
 let duo: Setup | null = null;
 window.addEventListener("keydown", wake, { once: true, capture: true });
 ui.addEventListener("focusin", e => {
@@ -134,7 +148,7 @@ ui.addEventListener("click", e => {
 });
 window.addEventListener("pointerup", wake, { once: true });
 controls.onMap = openMap;
-if (!HOSTED) connectTouchpad({ controls, split: live, open: openMap, hint: () => players.forEach((_, i) => say(i, "To link this touchpad, hold L3 and click it once")) });
+if (!HOSTED) connectTouchpad({ controls, split: live, open: openMap, hint: () => players.forEach((_, i) => say(i, "Hold L3 and click your touchpad once to link it")) });
 controls.onPause = pause; document.addEventListener("visibilitychange", () => { if (document.hidden && !paused && players.length) pause(); audio.suspend(document.hidden); });
 type Intent = Mode | "quick" | "prix" | "rider0" | "rider1";
 const url = new URL(location.href);
@@ -292,8 +306,9 @@ const speak = (i: number, key: string, rank: Rank = 1) => {
 const both = (key: string, rank: Rank = 1, whom: (p: Player) => boolean = () => true) => { const l = pick(key); players.forEach((p, i) => { if (whom(p)) show(i, l); }); if (players.some(whom)) audio.voice([l.id], rank); };
 const later = (s: number, run: () => void) => soon.push({ at: clock + s, run });
 /** What a rider really did, for the jobs on the cabin board. The pay goes into the wallet and never into the score. True when it moved a job on. */
-function tally(i: number, fact: Fact) {
-  const paid = credit(logbook.packs[i], fact); if (!paid) return false;
+const tally = (i: number, fact: Fact) => payday(i, credit(logbook.packs[i], fact));
+function payday(i: number, paid: ReturnType<typeof credit>) {
+  if (!paid) return false;
   logbook.save();
   if (paid.length) later(1.6, () => { say(i, `${paid.length > 1 ? `${paid.length} cabin jobs` : `Job for ${paid[0].who}`} done  +${paid.reduce((sum, q) => sum + q.pay, 0).toLocaleString("en-US")}`, "warm"); audio.cue("complete", 0.7, pan(i)); });
   return true;
@@ -341,9 +356,15 @@ const roomy = (x: number, z: number, obstacles: { x: number; z: number; r: numbe
 /** This player in the air, on a sled or a horse. */
 const wings = (p: Player): Flight | null => (p.walker.onFoot ? p.walker.flight : p.sled.flight);
 /** What this player's buttons are called. */
-const names = (i: number) => { const n = keyNames(controls.half(i), controls.kinds[i], xbox(controls.padOf(i))); return controls.kinds[i] === "pad" && players[i]?.walker.onFoot && !players[i].walker.flight ? { ...n, boost: n.drift, drift: n.boost } : n; };
+const names = (i: number) => {
+  const box = xbox(controls.padOf(i)), n = keyNames(controls.half(i), controls.kinds[i], box);
+  if (controls.kinds[i] !== "pad") return n;
+  const p = players[i];
+  const keys = p?.arms?.active ? { ...n, call: box ? "[X]" : "[Square]" } : n;
+  return p?.walker.onFoot && !p.walker.flight ? { ...keys, boost: n.drift, drift: n.boost } : keys;
+};
 /** On foot in free ride: Tom brings the sled to where you are. */
-const strayed = (p: Player) => !p.chair && !rangers.helping(p.sled.human) && mode === "ride" && p.walker.onFoot && !p.walker.inLodge && !p.walker.mount && !tom.helping(p.sled) && Math.hypot(p.walker.x - p.sled.x, p.walker.z - p.sled.z) > 9;
+const strayed = (p: Player) => !p.chair && !rangers.helping(p.sled.human) && mode === "ride" && p.walker.onFoot && !p.walker.indoors && !p.walker.mount && !tom.helping(p.sled) && Math.hypot(p.walker.x - p.sled.x, p.walker.z - p.sled.z) > 9;
 function bring(i: number) {
   const p = players[i], s = p.sled; if (!strayed(p)) return; const x = s.x, y = s.y, z = s.z; if (!tom.call({ sled: s, rig: p.rig, to: dropFor(world, p.walker.x, p.walker.z) })) return;
   for (let k = 0; k < 16; k++) fx.puff(x + (Math.random() - 0.5) * 5, y + Math.random() * 3, z + (Math.random() - 0.5) * 5, 0, 3, 0, 1.4, 1, 0, 0.6); speak(i, "tom.bring"); audio.cue("whoosh", 0.4, pan(i));
@@ -402,6 +423,10 @@ function carried(i: number): Loadout | null {
   const ready = mode !== "pvp" && !p.chair && w.onFoot && w.open && !w.flying && !w.flight && !tree && !p.line && kitty.driver !== i && p.zoom < .4 && w.down <= 0 && !rangers.helping(i) && !wild.bout(i);
   return {
     balls: Math.floor(p.sled.balls), logs: p.logs, tree, skis: w.skis,
+    meal: mode === "ride" ? w.meal : undefined,
+    rifleOut: p.arms?.equipped("rifle"), mountsOn: p.arms?.equipped("mounts"),
+    toggleRifle: p.arms && (() => p.arms?.toggle("rifle")),
+    toggleMounts: p.arms && !set.horses ? () => p.arms?.toggle("mounts") : undefined,
     changeSkis: ready ? () => { w.ski(!w.skis); p.learn = clock + 8; } : undefined,
     ...cup(p, i),
   };
@@ -590,12 +615,15 @@ function openJobs(i: number, picked: Job | null) {
   }, p.hud.root);
 }
 function clear() {
-  shut(); duo?.close(); duo = null; for (const v of stage.views) v.cam.clearViewOffset();
+  shut();
+  town?.clear();
+  if (animals) animals.group.visible = false;
+  duo?.close(); duo = null; for (const v of stage.views) v.cam.clearViewOffset();
   atlas = null;
   bankScores(true); for (const p of players) { p.line?.line.cancel(); giveBack(p); }
   audio.clear();
   for (const r of [...players.map(p => p.rig), ...rivals, ...fleet.all.flatMap(v => v.rig ?? [])]) scrap(r);
-  for (const p of players) stage.scene.remove(p.walker.mesh); out.visible = false; soon = []; cabin.tree = null; players = []; rivals = []; for (const m of mishaps) m.leave(); if (match) crowd.group.visible = true; match = null; fighters = null; tracers.mesh.count = 0; controls.combat = false; for (const b of booths) { b.group.visible = false; unload(b.turn); b.turn.clear(); } for (const v of stage.views) { v.splash = v.sonic = 0; v.snow = 1; } sim.events.length = 0; sheet = null; ui.replaceChildren(); controls.clear(); paused = false; over = 0; slow = 1; slowFor = 0; acc = 0; audio.pause(false);
+  for (const p of players) stage.scene.remove(p.walker.mesh); out.visible = false; soon = []; cabin.tree = null; players = map.pins = []; rivals = []; for (const m of mishaps) m.leave(); if (match) crowd.group.visible = true; match = null; practice = null; fighters = null; tracers.mesh.count = 0; controls.combat = false; for (const b of booths) { b.group.visible = false; unload(b.turn); b.turn.clear(); } for (const v of stage.views) { v.splash = v.sonic = 0; v.snow = 1; } sim.events.length = 0; sheet = null; ui.replaceChildren(); controls.clear(); paused = false; over = 0; slow = 1; slowFor = 0; acc = 0; audio.pause(false);
   tom.saddle(terms().horses); audio.horses = terms().horses; sim.resetSolids(); sim.solids[0] = { x: 0, z: 0, r: 18, soft: s => cabin.block(s) }; sim.solids.push(...ice.solids, ...wild.solids, ...site.solids, ...fleet.solids, ...(lifts?.solids ?? []), ...kitty.solids, ...(outpost?.solids ?? []), ...(outpost?.lodge?.solids ?? []), tom.spot); kitty.reset(false); tom.reset(false); blow = 0; luck = Math.floor(Math.random() * 1e6); stormy = false; stage.weather(0); sim.boom = false; craters.reset(); shifts?.reset(null); if (slide) { slide.reset(); ropes.seat(); } for (const c of camps) c.camp.reset(); fleet.reset(); ice.sync(); wild.reset(); legends.reset(); rangers.reset();
   lanterns.reset();
   if (cabin.apart || cabin.step <= cabin.steps) { cabin.explode(0); cabin.apart = 0; cabin.step = cabin.steps + 1; }
@@ -649,14 +677,14 @@ function pair(to: Mode | null, done: () => void, horses: boolean, leave: () => v
   }, ui);
 }
 let parkStart = false;
-function start(to: Mode, startAt: RealStart = set.realStart ?? "cabin") {
-  const where = level.route && to === "ride" ? startAt : "cabin";
+function start(to: Mode, startAt: RealStart | "local" = (level.route && set.realStart) || "cabin") {
+  const where = to === "ride" && level.outpost ? startAt : "local", away = where === "sand" || where === "slo";
   sim.steerAssist = set.steerAssist; parkStart = to === "ski" && !!lifts;
   if (to === "ski") to = "ride";
   if (to !== "race") run = null;
   const flown = to === "rings", duel = to === "pvp", humans = duel ? 2 : set.players; clear(); if (run) run = newRun(run.leg); mode = flown ? "race" : to; arm(); if (duel) controls.combat = true; if (duel || isStunt(level.id)) { tom.saddle(false); audio.horses = false; } if (rings) rings.group.visible = flown; kitty.reset((to === "race" && !level.route && !isStunt(level.id)) || to === "ride", to === "ride"); stage.time(set.night ? 1 : 0); save(saved); sim.tier = tierOf(set.level); controls.plan(to === "cabin" ? 1 : humans);
   if (to === "cabin") { sim.startRide([]); visit(); audio.music("cabin", 0.3); return; }
-  crowd.group.visible = !duel && (!level.route || mode === "race");
+  crowd.group.visible = !duel && where !== "cabin" && (!level.route || mode === "race");
   const race = mode === "race", school = to === "school"; sim.horses = horsey(); sim.wheelies = !school && !sim.horses; sim.fast = race && fastRace(terms(), level.id); const { mine, ai } = cast(humans, race ? terms().rivals : school || duel ? 0 : 3); if (race) sim.startRace([...ai, ...mine], flown ? 1 : terms().laps, flown ? rings?.course : null), bestBefore = saved.best[bestKey()] ?? 1e9;
   else if (school) { sim.startRide([tom.sled, ...mine]); tom.reset(true); mine.forEach((s, i) => sim.place(s, 2, mine.length === 1 ? 0 : i ? 4 : -4)); sim.place(tom.sled, 14, 0); if (mine.length === 1) sim.place(mine[0], 2, -3.5); }
   else if (duel) sim.startRide(mine);
@@ -665,20 +693,49 @@ function start(to: Mode, startAt: RealStart = set.realStart ?? "cabin") {
       sim.put(s, x, z, yaw);
     });
     if (!set.horses) mine.forEach((s, i) => { s.tuned = !!logbook.packs[i].tuned?.includes(s.model); }); calves.reset(); herd.reset(); hunt.reset(); birds.reset(Math.floor(Math.random() * 1e6)); herds.reset(Math.floor(Math.random() * 1e6)); out.visible = true; sim.solids.push(...blocks); shifts?.reset(logbook.packs.slice(0, humans)); asked = 0; greeted = false; starred = 0;
-    if (!parkStart && where === "cabin") {
+    if (!parkStart && !away) {
       if (outpost) later(4, () => both("tom.valley"));
       later(outpost ? 24 : 14, () => { if (hunt.step === "ask") { starred = clock + 100; both("tom.tree"); } });
     }
   }
   calves.group.visible = to === "ride"; tom.flag = race ? "up" : "down"; counted = 4;
   players = mine.map((s, i) => { const v = stage.views[i], who = set.riders[i], r = rig(s, who.look, who.trim), walker = new Walker(world, cabin, [...ice.huts, ...wild.hard, ...site.solids, ...fleet.solids, ...(lifts?.solids ?? []), ...kitty.solids, ...(outpost?.solids ?? []), tom.spot, ...(to === "ride" ? blocks : [])], who.look, duel ? "rifle" : "stand", outpost?.lodge), hud = new Hud(s.name, () => openMap(i), mine.length > 1 ? (i ? 2 : 1) : undefined); hud.kind = controls.kinds[i]; if (horsey()) hud.word = asHorse; if (sim.fast) hud.tag = "500 mph race"; stage.scene.add(walker.mesh); ui.append(hud.root); return { walking: { x: 0, z: 0 }, hitUntil: 0, banked: 0, goalBest: logbook.packs[i].goals?.[goalKey(s.run.goal)] ?? 0, goalBanked: false, recordedRun: null, combo: 0, trickAt: -10, logs: 0, saw: { tree: -1, pulls: 0 }, line: null, triple: new Triple(), sky: new Sky(v.cam, world), air: 0, aloft: false, swift: false, stalled: false, nextStep: 0, held: false, over: false, learn: 0, up: false, jumping: false, charged: false, braking: false, sled: s, rig: r, chase: new Chase(v.cam, world), gaze: new Gaze(), walker, hud, flash: 0, lesson: school ? new Lesson(names(i), s.name) : null, astray: 0, hush: 0, swing: 0, sos: false, visor: 0, spy: false, looked: false, zoom: 0, aim: { yaw: 0, pitch: 0 }, seen: null, hint: null, hintEnd: 0, tank: new Tank(), guest: false, admire: 0, shaken: 0, by: stands[0], was: 0 }; });
+  map.pins = players;
+  if (to === "ride") {
+    if (!town) {
+      town = new Town(world, cabin, camps, places, lifts, outpost);
+      stage.scene.add(town.group);
+    }
+    town.start();
+    if (town.stops) {
+      if (!animals) {
+        animals = new GameAnimals(world, logbook.packs, tagged);
+        stage.scene.add(animals.group);
+      }
+      animals.reset(players.length);
+      animals.group.visible = true;
+    }
+    practice = new Practice(blocked, animals);
+    const entrances = town.doors.entrances;
+    players.forEach((p, i) => {
+      const pack = logbook.packs[i];
+      p.walker.entrances = entrances;
+      if (where === "cabin") { p.gaze.yaw = bearing(p.sled, { x: Cabin.STAIRS.x, z: Cabin.STAIRS.door }); p.gaze.pitch = 0.15; }
+      p.arms = new RideArms(pack, p.rig, p.walker, set.riders[i].look, cabin.y);
+      if (town?.stops) p.trip = nextStop(pack, p.sled);
+      if (pack.pantry?.hunt?.step === "loaded" && !p.rig.horse) {
+        p.load = cargo(p.rig);
+        p.load.visible = true;
+      }
+    });
+  }
   if (lifts && to === "ride") players.forEach((p, i) => {
     p.descent = new ParkRun();
-    if (where !== "cabin") say(i, where === "slo" ? "SLO Outpost · Get off and walk inside" : "Sand Mountain · Follow the trail downhill", "warm");
+    if (away) say(i, where === "slo" ? "SLO Outpost · Get off and walk inside" : "Sand Mountain · Follow the trail downhill", "warm");
     if (!parkStart) return;
     const { x, z, yaw } = dropIn, side = players.length === 1 ? 0 : i ? 2 : -2;
     sim.put(p.sled,x+side*2,z-8,yaw); p.sled.parked = true;
-    p.walker.put(x+side,z,yaw); p.walker.ski(true); p.learn = clock + 10;
+    p.walker.put(x + side, z, yaw); p.walker.ski(true); p.learn = clock + 10;
     say(i,"Rabbit Ears Park", "warm");
   });
   for (const r of rivals) r.keep(); for (const p of players) { p.rig.keep(); p.chase.high = duel ? 1.2 : horsey() ? 0.9 : 0; p.chase.steep = !duel; } layout(); if (duel) square();
@@ -736,6 +793,89 @@ function deskKeys(i: number) {
   if (kind === "pad") return xbox(controls.padOf(i)) ? "[A] Select [B] Close" : "[Cross] Select [Circle] Close";
   return controls.half(i) ? "[Arrows] Move [Period (.)] Select [Slash (/)] Close" : "[WASD] Move [E] Select [Space] Close";
 }
+function huntingFor(p: Player): Hunting | undefined {
+  if (mode !== "ride" || !town?.stops) return;
+  return { ...town.stops, sled: () => p.borrowed?.sled ?? p.sled, guide: to => guideTrip(p, to) };
+}
+
+function guideTrip(p: Player, to: TrailGoal) {
+  p.destination = undefined;
+  p.trip = to;
+}
+
+function tagged(i: number, species: Species) {
+  const p = players[i];
+  logbook.save();
+  if (!p) return;
+  guideTrip(p, "harvest");
+  p.hitUntil = clock + .25;
+  audio.cue("pickup", .65, pan(i));
+  say(i, `${GAME[species].name} tagged · ${p.zoom > .4 ? "Lower the scope and follow the marker" : "Walk over to field dress"}`, "warm");
+}
+
+function fieldWork(p: Player, i: number) {
+  if (!town?.stops || p.borrowed || tom.helping(p.sled)) return;
+  const pack = logbook.packs[i], work = fieldAction(pack, p.walker, p.sled, !p.rig.horse);
+  if (!work) return;
+  return { text: work.text, act: () => {
+    if (!work.take()) return;
+    const loaded = pack.pantry?.hunt?.step === "loaded";
+    if (loaded) {
+      p.load ??= cargo(p.rig);
+      p.load.visible = true;
+    }
+    logbook.save();
+    guideTrip(p, loaded ? "butcher" : "sled");
+    audio.cue("pickup", .65, pan(i));
+    say(i, loaded ? "Loaded · Park outside Wade’s in Hahns Peak Village" :
+      p.rig.horse ? "Dressed · Switch to a snowmobile to haul it" : "Dressed · Take it to your own snowmobile", "warm");
+  } };
+}
+
+function openVisit(i: number, service: Service, here: () => boolean, fridge?: string) {
+  const p = players[i], w = p.walker;
+  if (sheet || riderPanels[i] || !here()) return;
+  const pack = logbook.packs[i];
+  let previous = pack.pantry?.hunt;
+  const present = () => players[i] === p && mode === "ride" && w.onFoot && here();
+  const delivery = () => !!town?.stops && !p.borrowed && !p.rig.horse && !tom.helping(p.sled) && atButcher(p.sled, town.stops);
+  const stove = service.kind === "fire" && w.upstairs ? {
+    lit: () => cabin.stove,
+    toggle: () => { cabin.stove = !cabin.stove; audio.cue(cabin.stove ? "ignite" : "damp"); },
+  } : undefined;
+  if (i === 0) offer = null;
+  p.service = { kind: service.kind, fridge };
+  audio.cue("click");
+  riderPanels[i] = visitPanel({
+    seat: i, name: p.sled.name, color: `#${p.sled.color.toString(16).padStart(6, "0")}`,
+    service, realistic: !!town?.stops, pack, meal: w.meal, stove, present, delivery,
+    kind: () => controls.kinds[i], hint: () => deskKeys(i), bind: pane => controls.pane(i, pane),
+    guide: to => guideTrip(p, to),
+    changed: () => {
+      const current = pack.pantry?.hunt;
+      if (previous !== current) {
+        if (previous?.step === "loaded" && !current) {
+          if (p.load) p.load.visible = false;
+          guideTrip(p, "cabin");
+        } else {
+          p.destination = undefined;
+          p.trip = nextStop(pack, w);
+        }
+        previous = current;
+      }
+      logbook.save();
+      audio.cue("pickup", .45, pan(i));
+    },
+    warm: () => {
+      p.visor = 0;
+      p.warmUntil = clock + 90;
+      audio.cue("ignite", .5, pan(i));
+      say(i, "Warmed up · Clear visor for 90 seconds", "warm");
+    },
+    closed: () => { p.service = undefined; riderPanels[i] = null; },
+  }, p.hud.root);
+}
+
 function openCounter(i: number, counter: "store" | "diner") {
   if (sheet || riderPanels[i]) return;
   const p = players[i];
@@ -777,13 +917,14 @@ function openMap(i?: number, first?: MapPage) {
   riderPanels[i] = riderPanel({
     seat: i, name: p.sled.name, color: `#${p.sled.color.toString(16).padStart(6, "0")}`, map, viewOnly: mode === "pvp", first,
     real: !!level.route, guide: mode === "ride" ? p : undefined,
+    hunting: huntingFor(p),
     bag: { book: logbook, set, photo, carried, online }, at: () => p.walker.onFoot ? p.walker : p.sled,
     kind: () => controls.kinds[i], bind: pane => controls.pane(i, pane), closed: () => { riderPanels[i] = null; },
     hint: page => {
       if (controls.kinds[i] === "touch") return "";
       if (controls.kinds[i] === "pad") {
         const box = xbox(controls.padOf(i)), [select, turn, close] = box ? ["[A]", "[X]", "[B]"] : ["[Cross]", "[Square]", "[Circle]"];
-        return page === "map" ? `${mapKeys(box)} ${select} Select ${turn} Inventory ${close} Close` : `${select} Select ${turn} Map [R] Scroll ${close} Close`;
+        return page === "map" ? `${mapKeys(box, mode === "ride")} ${select} Select ${turn} Inventory ${close} Close` : `${select} Select ${turn} Map [R] Scroll ${close} Close`;
       }
       return controls.half(i) ? "[Arrows] Move [Period (.)] Select [Slash (/)] Close" : "[WASD] Move [E] Select [Space] Close";
     },
@@ -797,7 +938,7 @@ function chart() {
   const back = document.activeElement, riding = controls.playing, wasPaused = paused;
   const origin = document.createComment("map");
   const whole = mode === "menu" ? postcards.whole : map.whole;
-  if (mode!=="menu") map.full(players.length ? undefined : []);
+  if (mode!=="menu") map.full(players.length ? undefined : [], undefined, undefined, []);
   whole.replaceWith(origin);
   const close = () => {
     ui.querySelector<HTMLElement>(".logbook .back")?.click();
@@ -808,28 +949,43 @@ function chart() {
     paused = wasPaused; controls.playing = riding; controls.clear();
     if (riding) audio.pause(false);
     else if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+    if (sheet && players.length) map.full();
     sheet?.dispatchEvent(new Event("refresh"));
     audio.cue("click");
   };
   const exit = el("button", { class: "back main", id: "close-map", click: close }, "Close map");
   const tabs = journals();
   tabs.querySelectorAll("button").forEach(b => b.id = "map-" + b.id);
-  const { paper, larger, smaller, fit, zoom, show, pad, unpin } = mapPaper(whole, () => mode==="menu" ? postcards.bounds : map.bounds, "map-", k => atlas?.classList.toggle("expanded",k>1));
+  const real = (mode==="menu" ? set.track : level.id)==="real";
+  let areas: ReturnType<typeof huntMap> | undefined;
+  const onMap = mode === "ride" && players.length === 1 ? players[0] : undefined;
+  const at = () => players[0].walker.onFoot ? players[0].walker : players[0].sled;
+  const { paper, frame, larger, smaller, fit, zoom, show, pad, unpin } = mapPaper(whole,
+    () => mode === "menu" ? postcards.bounds : map.bounds, "map-",
+    k => { atlas?.classList.toggle("expanded", k > 1); areas?.zoomed(k); }, real, mode === "ride" ? players : [], at);
+  const stops = real ? destinations("map-", show, onMap) : undefined;
+  const hunting = onMap && huntingFor(onMap);
+  if (stops && hunting) areas = huntMap({
+    id: "map-", hunting, group: stops.group, pack: () => logbook.packs[0], at, whole,
+    bounds: () => map.bounds, chart: { paper, zoom, show },
+    layer: active => map.full(undefined, undefined, undefined, [], active),
+  });
   const region=(name:string,x:number,z:number,k:number)=>el("button",{click:()=>show(x,z,k)},name);
-  const key=(mode==="menu" ? set.track : level.id)==="real" ? el("aside",{class:"map-key"},
+  const key=real ? el("aside",{class:"map-key"},
     el("h3",{},"Steamboat Lake"),el("b",{},ROUTES[mode === "menu" ? set.route : level.route ?? set.route]),
     el("div",{},el("i",{class:"course-key"}),"Selected race"),
-    el("div",{},el("i",{class:"trail-key"}),"Snowmobile trail"),
+    el("div",{},el("i",{class:"trail-key"}),"Game trail"),
     el("div",{},el("i",{class:"road-key"}),"Road"),
     el("div",{},el("i",{class:"lift-key"}),"Chairlift"),
+    ...trailKeys("label"),
     region("Lake & cabin",1200,-1380,3.5),region("Hahns Peak",3600,-4810,4),
-    el("small",{},"Roads and buildings © OpenStreetMap contributors. Resort and summit trails added for play.")) : null;
+    el("small",{},"Resort and summit trails added for play.")) : null;
   atlas = el("div", { id: "map-screen", class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Map" },
-    el("div", { class: "map-tools" }, exit, tabs),paper,key,
+    el("div", { class: "map-tools" }, exit, tabs),frame,key,
     el("div",{class:"map-nav"},smaller,fit,larger,
-      key ? destinations("map-", show, mode === "ride" && players.length === 1 ? players[0] : undefined).group : null,
+      stops?.group ?? null,
       key ? el("span",{class:"map-caption"},"Orange · race   /   Teal · trail   /   Purple · lifts") : null,
-      ...[false,true].map(box => el("span",{class:`map-pad ${box ? "xb" : "ps"}`},...rich("pad",mapKeys(box))))));
+      ...[false,true].map(box => el("span",{class:`map-pad ${box ? "xb" : "ps"}`},...rich("pad",mapKeys(box, mode === "ride" && players.length === 1))))));
   paused = true; controls.playing = false; controls.clear(); controls.chartOpen({ root: atlas, ...pad }); if (riding) audio.pause(true);
   ui.append(atlas); zoom(1); exit.focus({ preventScroll: true }); audio.cue("click");
 }
@@ -847,28 +1003,64 @@ function visit() {
   slider.addEventListener("input", () => { cancelAnimationFrame(run); const was = Math.floor(cabin.step); cabin.step = +slider.value; if (Math.floor(cabin.step) !== was) audio.cue("brick", 0.6); tell(); });
   const build = el("button", { click: () => { cancelAnimationFrame(run); cabin.step = 0; cabin.explode(0); let t = performance.now(); const go = (n: number) => { const was = Math.floor(cabin.step); cabin.step = Math.min(cabin.steps + 1, cabin.step + ((n - t) / 1000) * 4.2); t = n; slider.value = String(cabin.step); if (Math.floor(cabin.step) !== was) audio.cue("brick", 0.5); tell(); if (mode === "cabin" && cabin.step < cabin.steps + 1) run = requestAnimationFrame(go); }; run = requestAnimationFrame(go); } }, "Build it");
   const work: HTMLElement = el("button", { click: () => { audio.cue("click"); const board: HTMLElement = jobSheet(logbook, set, () => { board.remove(); work.focus({ preventScroll: true }); audio.cue("click"); }); ui.append(board); board.querySelector<HTMLElement>("button")?.focus(); } }, "Cabin jobs");
-  tell(); ui.append(el("section", { class: "cabin" }, el("h2", {}, "The cabin"), el("div", { class: "row" }, toggle("Front door", () => cabin.wantOpen === 1, () => (cabin.wantOpen = cabin.wantOpen ? 0 : 1), "door"), toggle("Lights", () => cabin.lit, () => (cabin.lit = !cabin.lit), "lights"), toggle("Stove", () => cabin.stove, () => (cabin.stove = !cabin.stove), "ignite"), toggle("Pull apart", () => cabin.exploding === 1, () => cabin.explode(cabin.exploding ? 0 : 1), "apart")), el("div", { class: "row" }, build, el("button", { class: "main", click: () => { start("ride", "cabin"); players.forEach((p, i) => { p.sled.parked = true; p.walker.put(-15 - i * 2.2, -8, Math.PI / 2); }); cabin.wantOpen = 1; } }, "Walk inside"), work, el("button", { class: "back", click: home }, "Menu")), slider, name, el("p", {}, "Drag to turn it. Scroll to move closer.")));
+  tell(); ui.append(el("section", { class: "cabin" }, el("h2", {}, "The cabin"), el("div", { class: "row" }, toggle("Front door", () => cabin.wantOpen === 1, () => (cabin.wantOpen = cabin.wantOpen ? 0 : 1), "door"), toggle("Lights", () => cabin.lit, () => (cabin.lit = !cabin.lit), "lights"), toggle("Stove", () => cabin.stove, () => (cabin.stove = !cabin.stove), "ignite"), toggle("Pull apart", () => cabin.exploding === 1, () => cabin.explode(cabin.exploding ? 0 : 1), "apart")), el("div", { class: "row" }, build, el("button", { class: "main", click: () => { start("ride", "local"); players.forEach((p, i) => { p.sled.parked = true; p.walker.put(-15 - i * 2.2, -8, Math.PI / 2); }); cabin.wantOpen = 1; } }, "Walk inside"), work, el("button", { class: "back", click: home }, "Menu")), slider, name, el("p", {}, "Drag to turn it. Scroll to move closer.")));
 }
 canvas.style.touchAction = "none"; canvas.addEventListener("pointerdown", e => { orbit.drag = mode === "cabin" || mode === "build"; orbit.x = e.clientX; orbit.y = e.clientY; const x = e.clientX / innerWidth, y = 1 - e.clientY / innerHeight; orbit.seat = duo ? Math.max(0, rects().findIndex(([l, b, w, h]) => x >= l && x < l + w && y >= b && y < b + h)) : 0; canvas.setPointerCapture(e.pointerId); }); canvas.addEventListener("pointerup", () => (orbit.drag = false)); canvas.addEventListener("pointercancel", () => (orbit.drag = false));
 canvas.addEventListener("pointermove", e => { if (!orbit.drag) return; const dx = e.clientX - orbit.x, dy = e.clientY - orbit.y; orbit.x = e.clientX; orbit.y = e.clientY; if (mode === "build") { booths[orbit.seat].face += dx * 0.01; return; } orbit.yaw -= dx * 0.006; orbit.pitch = clamp(orbit.pitch + dy * 0.005, 0.03, 1.3); }); canvas.addEventListener("wheel", e => { if (mode === "cabin") { e.preventDefault(); orbit.far = clamp(orbit.far * Math.exp(e.deltaY * 0.0012), 19, 130); } }, { passive: false });
 
-function getOff(p: Player, i: number) { const s = p.sled; s.parked = true; s.vx = s.vz = 0; s.throttle = 0; p.walker.put(s.x + Math.cos(s.yaw) * 2.6, s.z + Math.sin(s.yaw) * 2.6, s.yaw, s.y); audio.cue("stop", 0.65, pan(i)); audio.cue("dismount", 0.4, pan(i)); }
+function getOff(p: Player, i: number) { const s = p.sled; s.parked = true; s.vx = s.vz = 0; s.throttle = 0; p.walker.put(...dismount(s, cabin.y), s.yaw, s.y); audio.cue("stop", 0.65, pan(i)); audio.cue("dismount", 0.4, pan(i)); }
 function getOn(p: Player, i: number) { p.walker.leave(); p.sled.parked = false; p.chase.reset(); audio.cue("mount", 0.65, pan(i)); audio.cue("start", 0.55, pan(i)); }
 const quick = () => preset === QUICK && mode === "race", jumps = world.track.jumps.map(j => j * STEP);
 /** What the use key would do for somebody standing here. */
 function nearby(p: Player, i: number): { text: string; act: () => void } | null {
   if (mode === "pvp") return swap(p, i);
+  const open = (service: Service, here: () => boolean, fridge?: string) => openVisit(i, service, here, fridge);
+  if (town && p.walker.sheltered)
+    return town.seated(i) ? town.home(i, p.walker, open) : town.room(i, p.walker, open);
   if (quick() && p.sled.run.goal.closed) return p.sled.done || p.sled.dead > 0 || p.sled.buried || tom.helping(p.sled) ? null : { text: "Try again", act: () => queueMicrotask(() => { if (players[i] === p) start("race"); }) };
   if (clock < p.shaken || rangers.helping(i)) return null; const bout = wild.bout(i); if (bout) return { text: `Wrestle ${bout.beast.name}`, act: () => grapple(p, i, bout.beast) };
   const w = p.walker, ride = mode === "ride", job = ride && !p.borrowed ? hunt.offer(i, whoIs(p)) : null; if (hunt.carries(i)) return job;
-  if (p.zoom > 0.4) { const t = p.seen; if (t?.type === "horse") return logbook.packs[i].breeds?.[t.breed] ? null : { text: `Mark the ${HORSE_NAMES[t.breed]}`, act: () => spotHorse(i, t.breed) }; return t && !birds.marked[i].has(t.bird.kind) ? { text: "Mark the bird", act: () => spot(i, t.bird) } : t && wantsPhoto(logbook.packs[i], KINDS[t.bird.kind].id) ? { text: "Take a picture", act: () => snap(i, t.bird) } : null; }
+  if (p.zoom > 0.4) { if (p.arms?.active === "rifle") return null; const t = p.seen; if (t?.type === "horse") return logbook.packs[i].breeds?.[t.breed] ? null : { text: `Mark the ${HORSE_NAMES[t.breed]}`, act: () => spotHorse(i, t.breed) }; if (t?.type === "legend") return { text: logbook.packs[i].jobs?.legends?.includes(t.who) ? "Take a new picture" : "Take a picture", act: () => { if (!p.flash) p.shot = { legend: t.who }; } }; return t && !birds.marked[i].has(t.bird.kind) ? { text: "Mark the bird", act: () => spot(i, t.bird) } : t && wantsPhoto(logbook.packs[i], KINDS[t.bird.kind].id) ? { text: "Take a picture", act: () => snap(i, t.bird) } : null; }
   const bare = ride && !w.indoors ? birds.near(i, w.onFoot ? w.x : p.sled.x, w.onFoot ? w.y : p.sled.y, w.onFoot ? w.z : p.sled.z, w.onFoot ? w.facing : p.sled.yaw) : null, bird = bare ? { text: "Mark the bird", act: () => spot(i, bare) } : null;
   if (!w.onFoot) { if (job) return job; if (mode !== "ride" || p.sled.parked || p.sled.buried || p.sled.dead > 0) return null; /* A bird from the saddle only on the move: standing still, the key gets you off. */ if (speedOf(p.sled) > 5 || p.sled.flight) return bird; if (p.borrowed) { const { v, sled } = p.borrowed; return p.sled.grounded ? { text: "Get off", act: () => alight(p, i, v, sled) } : null; } if (outpost && !p.served && outpost.counter(p.sled) < 6.5 && !tom.helping(p.sled)) return { text: "Visit the workshop", act: () => shop(p, i) }; return { text: "Get off", act: () => getOff(p, i) }; }
   const up = w.y - cabin.y, d = (x: number, z: number) => Math.hypot(w.x - x, w.z - z);
   if (job) return job;
-  if (ride && w.inLodge && !w.flying) {
-    const desk = outpost?.lodge?.counter(w.x, w.z);
-    return desk ? { text: desk === "store" ? "Shop for supplies" : "Order food", act: () => openCounter(i, desk) } : null;
+  const pickup = p.arms?.pickup();
+  if (pickup) return {
+    text: pickup === "rifle" ? "Take rifle" : "Unlock sled weapons",
+    act: () => {
+      if (!p.arms?.collect(pickup)) return;
+      if (pickup === "rifle" && town?.stops && logbook.packs[i].pantry?.hunt?.step === "tag")
+        p.trip = nextStop(logbook.packs[i], w);
+      logbook.save();
+      audio.cue("pickup", .7, pan(i));
+      say(i, pickup === "rifle" ? "Bob’s rifle · Equip or put away in Map → Inventory" :
+        set.horses ? "Guns and missiles unlocked for your snowmobile" : "Sled guns and missiles on · Switch off in Inventory", "warm");
+    },
+  };
+  if (town && ride && !w.down && !w.mount && !w.flight && !w.skis && !w.flying) {
+    const work = fieldWork(p, i);
+    if (work) return work;
+    const desk = w.inLodge && outpost?.lodge?.counter(w.x, w.z);
+    if (desk) return { text: desk === "store" ? "Shop for supplies" : "Order food", act: () => openCounter(i, desk) };
+    const home = town.home(i, w, open);
+    if (home || w.inLodge) return home;
+    const door = w.open && town.doors.near(w.x, w.z);
+    const own = !tom.helping(p.sled) && Math.abs(w.y - p.sled.y) < 3 ? d(p.sled.x, p.sled.z) : Infinity;
+    if (door && d(door.x, door.z) <= own) return {
+      text: "Enter " + door.name,
+      act: () => {
+        if (!town || !w.open || town.doors.near(w.x, w.z) !== door) return;
+        p.zoom = 0; p.spy = false; p.seen = null; p.gaze.clear();
+        p.descent?.reset(); p.arms?.show(undefined, false);
+        town.enter(i, w, door, set.riders[i].look);
+        if (!w.sheltered) return;
+        p.triple = new Triple();
+        p.walking = {x: 0, z: 0};
+        audio.cue("door", .65, pan(i));
+        p.hud.set("lap", door.name);
+      },
+    };
   }
   const lift = ride && w.open && !w.flying && !w.down && w.speed < 5 ? lifts?.near(w.x,w.z) : null;
   if (lifts && lift != null) return {text:lifts.loading[lift].text, act:() => {
@@ -927,7 +1119,12 @@ function spotHorse(i: number, breed: Breed) {
 }
 function snap(i: number, b: Bird) {
   const { id, name } = KINDS[b.kind]; if (!tally(i, { kind: "photo", bird: id })) return;
-  players[i].shot = id; say(i, `${name}. Picture ${logbook.packs[i].jobs?.photos?.length} of 5`, "warm"); audio.cue("click", 1, pan(i));
+  players[i].shot = { bird: id }; say(i, `${name}. Picture ${logbook.packs[i].jobs?.photos?.length} of 5`, "warm"); audio.cue("click", 1, pan(i));
+}
+function snapLegend(i: number, who: Legend, picture: () => string | null) {
+  const p = players[i], pack = logbook.packs[i], shot = shootLegend(pack, i, who, canSpy(p) && p.zoom > 0.4 ? sighted(p) : null, picture);
+  if ("missed" in shot) { say(i, shot.missed, "warm"); return audio.cue("bump", 0.4, pan(i)); }
+  audio.cue("click", 1, pan(i)); say(i, payday(i, shot.paid) ? `${LEGENDS[who]}! Picture ${pack.jobs?.legends?.length} of ${WHO.length}` : `${LEGENDS[who]}. New picture saved`, "warm");
 }
 /** Eric Young knows where the birds are. Every third time he has some other work for you. */
 function ask(i: number) {
@@ -952,8 +1149,8 @@ hunt.news = (n, i) => {
   else { cue("complete", 1); cue("lights", 0.8); cabin.lit = true; for (const o of players) { o.sled.score += 5000; if (o.walker.upstairs) o.admire = clock + 9; } players.forEach((_, k) => say(k, "The perfect Christmas tree", "warm")); fx.bricks(q.x, q.y + 2.4, q.z, 0, 6, 0, 24, [0xffc233, 0xc4161f, 0x2c7a3f, 0xf4f6fa], 5); relay(3.5, ["dody.trim.2", "bob.trim.2", "santa.done", "marge.merry", "otis.merry", "dot.merry"].map(l => () => both(l))); }
 };
 /** Binoculars: hold L2, or press the look button to take them out and put them away. */
-const canSpy = (p: Player) => !p.chair && mode === "ride" && p.walker.onFoot && !p.walker.skis && !p.walker.flight && !p.walker.indoors && !hunt.carries(p.sled.human) && !wild.bout(p.sled.human) && !rangers.helping(p.sled.human);
-const sight = optics({ world, birds, herds, blocked: (a, b) => blocked(a, b), solids: () => sim.solids, storm: () => stage.storm });
+const canSpy = (p: Player) => p.arms?.active !== "rifle" && !p.chair && mode === "ride" && p.walker.onFoot && !p.walker.skis && !p.walker.flight && !p.walker.indoors && !hunt.carries(p.sled.human) && !wild.bout(p.sled.human) && !rangers.helping(p.sled.human);
+const sight = optics({ world, birds, herds, legends, blocked: (a, b) => blocked(a, b), solids: () => sim.solids, storm: () => stage.storm });
 const sighted = (p: Player) => { const c = Math.cos(p.aim.pitch); return sight(p.walker.eyes(look), dir.set(Math.sin(p.aim.yaw) * c, Math.sin(p.aim.pitch), -Math.cos(p.aim.yaw) * c)); };
 function glasses(p: Player, i: number, h: Hands, dt: number) {
   const w = p.walker, tap = h.look && !p.looked; p.looked = h.look; if (!canSpy(p)) { p.spy = false; p.zoom = 0; p.seen = null; return; } h.look = false; if (tap) p.spy = !p.spy; const on = p.spy || h.glass; if (!on && p.zoom === 0) return;
@@ -962,11 +1159,18 @@ function glasses(p: Player, i: number, h: Hands, dt: number) {
 }
 /** Where the star points for this player: a bird Eric spoke of, the pumps when the tank is low, or the Christmas tree. */
 function star(p: Player, i: number): Goal | null {
-  if (p.chair || rangers.helping(i)) return null;
+  if (p.chair || p.walker.sheltered || rangers.helping(i)) return null;
   const lane = kitty.driver === i ? shifts?.goal(kitty) : null; if (lane) return lane;
   if (p.descent?.target) {
     const {x,z} = p.descent.target;
     return {x,z,y:height(world,x,z)+3, text:p.descent.finish ? "Park finish" : "Rabbit Ears", close:20};
+  }
+  if (p.destination) p.trip = undefined;
+  if (p.trip && town?.stops && !hunt.carries(i)) {
+    const q = p.walker.onFoot ? p.walker : p.sled;
+    const goal = travel(p.trip, town.stops, logbook.packs[i], p.borrowed?.sled ?? p.sled);
+    if (!goal || Math.hypot(q.x - goal.x, q.z - goal.z) <= goal.close) p.trip = undefined;
+    else return { ...goal, y: height(world, goal.x, goal.z) + 3 };
   }
   if (p.destination && !hunt.carries(i)) {
     const q = p.walker.onFoot ? p.walker : p.sled, { name, x, z } = STOPS[p.destination];
@@ -1022,10 +1226,10 @@ for (const site of camps) site.camp.onSound = cue => {
   if (volume > 0) audio.cue(cue, volume * (cue === "reel" ? 0.35 : 0.75));
 };
 
-let match: Match | null = null, fighters: Pair<Fighter> | null = null; const tracers = new Tracers(), blocked = obstacles(world, cabin); stage.scene.add(tracers.mesh);
+let match: Match | null = null, practice: Practice | null = null, fighters: (Fighter | null)[] | null = null; const tracers = new Tracers(), blocked = obstacles(world, cabin); stage.scene.add(tracers.mesh);
 const STILL = { throttle: 0, brake: 0, steer: 0, ahead: 0, aimX: 0, aimY: 0, boost: false, drift: false, use: false, wing: false, scope: false, fire: false, missile: false, reset: false };
 function square() {
-  match = new Match(blocked); players.forEach((p, i) => { p.missile = mountGuns(p.rig, p.walker.mesh, set.riders[i].look, p.sled.color); p.walker.strafing = true; settle(i, openers()[i]); });
+  match = new Match(blocked); players.forEach((p, i) => { p.missile = armSled(p.rig).missile; armWalker(p.walker.mesh, set.riders[i].look, p.sled.color); p.walker.strafing = true; settle(i, openers()[i]); });
 }
 function settle(i: number, { x, z, yaw }: Zone) {
   const p = players[i], s = p.sled; p.walker.leave(); s.parked = false; sim.put(s, x, z, yaw); Object.assign(s, { charge: 1, heat: 0, snowed: 0 });
@@ -1065,21 +1269,55 @@ function fighter(i: number, h: Hands): Fighter {
   return on ? { ...body, at: { x: w.x, y: w.y + 1.3, z: w.z }, gun: { x: w.x, y: w.y + 2.3, z: w.z }, v: { x: p.walking.x, y: 0, z: p.walking.z }, r: 1.5, stance: scoped ? "scope" : "foot", down: false }
     : { ...body, at: { x: s.x, y: s.y + 1.2, z: s.z }, gun: { x: s.x, y: s.y + 1.5, z: s.z }, v: { x: s.vx, y: s.vy, z: s.vz }, r: s.flight ? 3 : 2.4, stance: s.flight ? "air" : "sled", down: s.dead > 0 };
 }
-function fight(m: Match, dt: number, hands: Hands[]) {
-  fighters = [fighter(0, hands[0]), fighter(1, hands[1])]; const name = (i: number) => players[i].sled.name;
-  for (const e of m.step(dt, fighters)) switch (e.kind) {
-    case "count": audio.cue("count"); players.forEach((_, i) => say(i, String(e.left), "big")); break;
-    case "go": audio.cue("go"); intro = clock + 9; players.forEach((_, i) => say(i, "Fight", "big")); break;
-    case "fire": case "launch": { const { gun, aim, v, stance } = fighters[e.by], missile = e.kind === "launch", rifle = stance === "foot" || stance === "scope"; fx.puff(gun.x + aim.x * 2.5, gun.y + aim.y * 2.5, gun.z + aim.z * 2.5, v.x, v.y, v.z, missile ? 1 : 0.4, missile ? 0.6 : 0.12, missile ? 1 : 2, 0.8); audio.cue(missile ? "whoosh" : rifle ? "smash" : "brick", missile ? 0.8 : rifle ? 0.45 : 0.3, pan(e.by)); break; }
+function shotEffect(e: ShotEvent) {
+  switch (e.kind) {
+    case "fire": case "launch": {
+      const f = fighters?.[e.by]; if (!f) return;
+      const { gun, aim, v, stance } = f, missile = e.kind === "launch", rifle = stance === "foot" || stance === "scope"; fx.puff(gun.x + aim.x * 2.5, gun.y + aim.y * 2.5, gun.z + aim.z * 2.5, v.x, v.y, v.z, missile ? 1 : 0.4, missile ? 0.6 : 0.12, missile ? 1 : 2, 0.8); audio.cue(missile ? "whoosh" : rifle ? "smash" : "brick", missile ? 0.8 : rifle ? 0.45 : 0.3, pan(e.by)); break; }
     case "spark": for (let k = 0; k < 3; k++) fx.puff(e.at.x, e.at.y, e.at.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 3, (Math.random() - 0.5) * 6, 0.3, 0.3, k ? 0 : 2, 0.8); break;
     case "boom": fx.burst(e.at.x, e.at.y, e.at.z, 3, loud(e.at)); audio.cue("wreck", loud(e.at) * 0.6); break;
+  }
+}
+function shotTrails(shots: readonly Shot[]) {
+  for (const s of shots) if (s.kind === "missile") fx.puff(s.at.x, s.at.y, s.at.z, 0, 0.5, 0, 0.7, 0.7, 1, 0.5);
+  tracers.draw(shots, players.map(p => p.sled.color));
+}
+function weaponFor(p: Player, i: number) {
+  if (p.chair || p.line || p.borrowed || p.thrown !== undefined || p.sos || kitty.driver === i || clock < p.shaken) return;
+  if (hunt.carries(i) || hunt.step === "haul" && hunt.who === i || rangers.helping(i) || wild.bout(i) || tom.helping(p.sled)) return;
+  return p.arms?.available();
+}
+function readyWeapon(p: Player, i: number) {
+  const gear = p.arms;
+  if (!gear || !practice) return;
+  const next = weaponFor(p, i);
+  if (gear.active !== next && (gear.active === "rifle" || next === "rifle")) {
+    p.spy = false; p.zoom = 0; p.seen = null; p.gaze.clear();
+    p.aim.yaw = p.walker.facing; p.aim.pitch = 0;
+  }
+  gear.show(next, practice.missile(i) <= 0);
+}
+function practiceShots(range: Practice, dt: number, hands: Hands[]) {
+  fighters = players.map((p, i) => {
+    const active = p.arms?.active;
+    return active && active === weaponFor(p, i) && !riderPanels[i] ? fighter(i, hands[i]) : null;
+  });
+  for (const e of range.step(dt, fighters)) shotEffect(e);
+  if (range.shots.length || tracers.mesh.count) shotTrails(range.shots);
+}
+function fight(m: Match, dt: number, hands: Hands[]) {
+  const pair: Pair<Fighter> = [fighter(0, hands[0]), fighter(1, hands[1])], name = (i: number) => players[i].sled.name;
+  fighters = pair;
+  for (const e of m.step(dt, pair)) switch (e.kind) {
+    case "count": audio.cue("count"); players.forEach((_, i) => say(i, String(e.left), "big")); break;
+    case "go": audio.cue("go"); intro = clock + 9; players.forEach((_, i) => say(i, "Fight", "big")); break;
+    case "fire": case "launch": case "spark": case "boom": shotEffect(e); break;
     case "hit": { const p = players[e.seat]; players[e.by].hitUntil = clock + 0.15; audio.cue("click", 0.6, pan(e.by)); if (!e.damage) break; fx.bricks(e.at.x, e.at.y, e.at.z, 0, 4, 0, e.damage > 20 ? 8 : 2, [p.sled.color, 0xffc233], 6); p.flash = Math.max(p.flash, e.damage > 20 ? 0.3 : 0.1); p.chase.hit(e.damage > 20 ? 0.4 : 0.08); audio.cue("bump", e.damage > 20 ? 0.8 : 0.35, pan(e.seat)); break; }
     case "kill": down(e.seat); say(e.by, `Got ${name(e.seat)}`, "warm"); say(e.seat, `${name(e.by)} got you`); audio.cue("takedown", 0.8, pan(e.by)); break;
     case "respawn": settle(e.seat, e.zone); audio.cue("rebuild", 0.7, pan(e.seat)); break;
     case "win": audio.cue("finish"); say(e.by, "You win", "big warm"); say(1 - e.by, `${name(e.by)} wins`, "big"); break;
   }
-  for (const s of m.shots) if (s.kind === "missile") fx.puff(s.at.x, s.at.y, s.at.z, 0, 0.5, 0, 0.7, 0.7, 1, 0.5);
-  tracers.draw(m.shots, players.map(p => p.sled.color)); players.forEach((p, i) => { if (p.missile) p.missile.visible = m.seats[i].missile <= 0; });
+  shotTrails(m.shots); players.forEach((p, i) => { if (p.missile) p.missile.visible = m.seats[i].missile <= 0; });
   if (m.phase !== "victory" || sheet || (over += dt) < 2.4) return;
   shut(); controls.playing = false; controls.clear(); sheet = duelSheet(m.seats.map((s, i) => ({ name: name(i), kills: s.kills })), m.winner, () => start("pvp"), home); ui.append(sheet); sheet.querySelector<HTMLElement>("#again")?.focus();
 }
@@ -1090,11 +1328,25 @@ function standing(i: number, p: Player) {
   const how = on ? `${fire} shoot · ${turn} aim · Hold ${n.look} scope · ${recall} your sled` : `${fire} guns · ${missile} missile · ${n.drift} three times to ${f ? "land" : "fly"}`, brief = clock < (on ? p.learn : intro) || match.phase === "countdown";
   if (match.phase === "victory") p.hud.prompt(""); else if (seat.phase === "respawning") p.hud.prompt(`Back in ${Math.max(1, Math.ceil(seat.wait))}`, true); else p.hud.prompt(brief ? how : act ? `${n.use}  ${act.text}` : on && p.zoom === 0 ? `${recall}  Bring your sled` : ""); return act;
 }
+function projectSight({ gun, aim }: Fighter, cam: THREE.PerspectiveCamera, target: Fighter | null) {
+  if (target) look.set(target.at.x, target.at.y, target.at.z);
+  else look.set(gun.x + aim.x * 120, gun.y + aim.y * 120, gun.z + aim.z * 120);
+  look.applyMatrix4(cam.matrixWorldInverse);
+  const ahead = look.z < -1;
+  look.applyMatrix4(cam.projectionMatrix);
+  return ahead;
+}
+function practiceSight(i: number, cam: THREE.PerspectiveCamera) {
+  const me = fighters?.[i];
+  const shown = !!me && !riderPanels[i] && !paused && projectSight(me, cam, null);
+  const eligible = shown && me && animals?.aimed(i, me, blocked);
+  players[i]?.hud.sight(shown ? look : null, !!eligible, shown && me?.stance === "scope", clock < players[i]?.hitUntil);
+}
 function sights(i: number, cam: THREE.PerspectiveCamera) {
   const p = players[i], me = fighters?.[i], foe = fighters?.[1 - i], seat = match?.seats[i], there = match?.phase !== "victory" && match?.seats[1 - i].phase === "alive" && !riderPanels[i]; players.forEach((q, k) => { q.walker.mesh.visible = q.walker.onFoot && !(k === i && q.zoom > 0) || q.thrown !== undefined; });
   if (!me || !foe || !seat) return;
-  const { gun, aim } = me; if (seat.locked) look.set(foe.at.x, foe.at.y, foe.at.z); else look.set(gun.x + aim.x * 120, gun.y + aim.y * 120, gun.z + aim.z * 120); look.applyMatrix4(cam.matrixWorldInverse);
-  const shown = look.z < -1 && seat.phase === "alive" && !me.down && match?.phase === "active"; look.applyMatrix4(cam.projectionMatrix); const lens = shown && me.stance === "scope"; p.hud.sight(shown ? look : null, seat.locked, lens, clock < p.hitUntil);
+  const shown = projectSight(me, cam, seat.locked ? foe : null) && seat.phase === "alive" && !me.down && match?.phase === "active";
+  const lens = shown && me.stance === "scope"; p.hud.sight(shown ? look : null, seat.locked, lens, clock < p.hitUntil);
   if (!there) return p.hud.foe(null);
   const [, , wide, tall] = rects()[i], w = innerWidth * wide, h = innerHeight * tall, x = (1 + look.x) * w / 2, y = (1 - look.y) * h / 2, taken = p.hud.taken(w, h, clock);
   p.hud.foe(foeMark(foe, me.at, cam, { w, h, scoped: lens, taken: shown ? [...taken, { l: x - 26, r: x + 26, t: y - 26, b: y + 26 }] : taken }));
@@ -1152,6 +1404,19 @@ function hear(e: SimEvent) {
   }
 }
 
+function weaponHint(i: number, onFoot: boolean) {
+  const touch = controls.kinds[i] === "touch", pad = controls.kinds[i] === "pad", half = controls.half(i), box = pad && xbox(controls.padOf(i));
+  const fire = half ? "[O]" : "[V]";
+  if (onFoot) {
+    if (touch) return "Rifle · Aim with left thumb";
+    const n = names(i), aim = pad ? "[R]" : half ? "[I] [K] [J] [L]" : "[Y] [B] [T] [U]";
+    return `${pad ? n.go : fire} Shoot · ${n.look} Scope\n${aim} Aim`;
+  }
+  const reload = Math.ceil(practice?.missile(i) ?? 0);
+  const guns = touch ? "Guns" : (pad ? box ? "[RB]" : "[R1]" : fire) + " Guns";
+  const launch = touch ? "" : (pad ? box ? "[LB]" : "[L1]" : half ? "[P]" : "[G]") + " ";
+  return guns + " · " + launch + (reload ? `Missile in ${reload}s` : "Missile ready");
+}
 function readouts(i: number, p: Player) {
   const s = p.sled, w = p.walker, on = w.onFoot; p.hud.gas(needsGas() && !p.borrowed ? p.tank.left : null, p.tank.filling, p.tank.left < LOW);
   if (mode === "pvp") return standing(i, p);
@@ -1163,13 +1428,31 @@ function readouts(i: number, p: Player) {
     const timer = p.descent?.target ? lapTime(p.descent.elapsed(clock)) : "";
     p.hud.set("time", [timer, t.line || (t.total ? t.total.toLocaleString("en-US")+" trick pts" : "")].filter(Boolean).join(" · "));
   }
-  else { p.hud.set("lap", `Baby moose ${calves.found} of ${calves.spots.length}\nBirds ${birds.marked[i].size} of ${KINDS.length}`); p.hud.set("time", (!on && lanterns.hudText(i)) || (s.best ? `Best lap ${lapTime(s.best)}` : "")); }
+  else { p.hud.set("lap", p.arms?.active ? weaponHint(i, on) : `Baby moose ${calves.found} of ${calves.spots.length}\nBirds ${birds.marked[i].size} of ${KINDS.length}`); p.hud.set("time", (!on && lanterns.hudText(i)) || (s.best ? `Best lap ${lapTime(s.best)}` : "")); }
   if (on && w.meal.seconds > 0 && !w.skis && !w.mount) p.hud.set("time", `Run boost · ${Math.ceil(w.meal.seconds)} s`);
+  const note = mode === "ride" && town?.stops && !w.indoors && !w.skis && !w.mount && !p.borrowed
+    ? fieldNote(logbook.packs[i], on ? w : s, on, p.arms?.active === "rifle", !p.rig.horse) : undefined;
+  const warm = Math.max(0, Math.ceil((p.warmUntil ?? 0) - clock));
+  if (note) p.hud.set("lap", p.arms?.active && p.zoom < .4 ? note + "\n" + weaponHint(i, on) : note);
+  if (warm > 0 && !w.skis && !(on && w.meal.seconds > 0)) p.hud.set("time", `Warm · ${warm} s`);
+  if (w.sheltered && town) {
+    const act = nearby(p, i), stay = town.visits.get(i);
+    const seat = !stay || !!stay.seat;
+    p.hud.gas(null, false, false);
+    p.hud.set("lap", stay?.door.name ?? (w.upstairs ? "Bob’s cabin" : "SLO Outpost"));
+    if (seat) p.hud.set("time", "Seated");
+    else if (!warm && !w.meal.seconds) p.hud.set("time", "Walk up to people and furniture");
+    p.hud.dig(null);
+    p.hud.glass(null, "");
+    if (!i) offer = act ? { text: act.text, does: "use" } : null;
+    p.hud.prompt(act ? `${names(i).use}  ${act.text}` : "Walk up to a person, table or door");
+    return act;
+  }
   const n = names(i), act = nearby(p, i), kind = controls.kinds[i], busy = tom.helping(s), left = fetched(s), ask = !!p.lesson?.ask; p.hud.dig(s.buried && !on ? s.dug : null, kind, n.use, `${kind === "touch" ? "Tap" : "Press"} it again and again${tom.roped(s) ? ", Tom Collins is pulling" : ""}`, "Dig!");
   const bout = wild.bout(i); if (bout) p.hud.dig(bout.done, kind, n.use, `${kind === "touch" ? "Tap" : "Press"} it again and again · ${Math.ceil(bout.left)}`, "Wrestle!");
-  const job = mode === "ride" && !bout && !(s.buried && !on) ? hunt.bar(i, whoIs(p)) : null, spying = p.zoom > 0.4; w.focus = w.onFoot && (job || clock < p.admire) ? hunt.heart : null; if (job) p.hud.dig(job.far, kind, n.use, job.text, act?.text ?? ""); p.hud.glass(spying ? (!p.seen ? "" : p.seen.type === "horse" ? HORSE_NAMES[p.seen.breed] : birds.marked[i].has(p.seen.bird.kind) ? KINDS[p.seen.bird.kind].name : "A bird!") : null, spying ? KINDS.map((k, j) => `${birds.marked[i].has(j) ? "✓" : "–"} ${k.name}`).join("\n") + `\nWild horses ${breedCount(logbook.packs[i])} of ${BREEDS.length}` : "");
+  const job = mode === "ride" && !bout && !(s.buried && !on) ? hunt.bar(i, whoIs(p)) : null, spying = p.zoom > 0.4 && p.arms?.active !== "rifle"; w.focus = w.onFoot && (job || clock < p.admire) ? hunt.heart : p.arms?.display() ?? null; if (job) p.hud.dig(job.far, kind, n.use, job.text, act?.text ?? ""); p.hud.glass(spying ? (!p.seen ? "" : p.seen.type === "horse" ? HORSE_NAMES[p.seen.breed] : p.seen.type === "legend" ? LEGENDS[p.seen.who] : birds.marked[i].has(p.seen.bird.kind) ? KINDS[p.seen.bird.kind].name : "A bird!") : null, spying ? KINDS.map((k, j) => `${birds.marked[i].has(j) ? "✓" : "–"} ${k.name}`).join("\n") + `\nWild horses ${breedCount(logbook.packs[i])} of ${BREEDS.length}\nLegends ${logbook.packs[i].jobs?.legends?.length ?? 0} of ${WHO.length}` : "");
   const hint = kind === "touch" ? {go:"Push",drift:"Jump",boost:"Tuck",toss:"Skis off",brake:"Brake"} : n;
-  const skis = !on || busy || spying || hunt.carries(i) ? "" : w.skis
+  const skis = !on || busy || spying || p.arms?.active || hunt.carries(i) ? "" : w.skis
     ? (w.flying && clock < p.learn + 12 ? `Steer to spin · Forward or back to flip · ${kind === "touch" ? "Grab" : n.boost} to grab`
       : clock < p.learn ? `${hint.go} Push · ${hint.boost} Tuck · ${hint.brake} Slow · ${hint.drift} Jump`
       : w.speed < 2 ? `${hint.toss}  Take off skis` : "") : w.open ? `${kind === "touch" ? "Skis" : n.toss}  Put on skis` : "";
@@ -1180,7 +1463,7 @@ function readouts(i: number, p: Player) {
   const spot = sim.canyon && !s.done && s.dead <= 0 && s.fell <= 0 && sim.phase === "run" ? locate(s.x, s.z) : null, advice = spot && coach(spot, s.line, speedOf(s) * MPH, kind === "touch");
   if (quick() && s.run.goal.closed) p.judged ??= sim.time;
   const tip = quick() && !busy && !s.buried && s.dead <= 0 && !s.done ? quickTip(s, s.run.goal, n, kind, sim.time - (p.judged ?? sim.time), jumps) : "";
-  if (left < Infinity) p.hud.prompt(`Off the trail. Tom Collins brings you back in ${Math.max(1, Math.ceil(left))}`, true); else if (advice) p.hud.prompt(advice.text, advice.warn, kind === "touch"); else if (tip) p.hud.prompt(tip + (act && kind !== "touch" ? `\n${todo}` : ""), false, kind === "touch"); else p.hud.prompt(busy || s.buried ? "" : f ? sky : ask ? `${n.call}  Call Tom Collins for a tow` : clock < intro && !p.lesson && !(on && act) ? how : todo); return act;
+  if (left < Infinity) p.hud.prompt(`Off the trail. Tom Collins brings you back in ${Math.max(1, Math.ceil(left))}`, true); else if (advice) p.hud.prompt(advice.text, advice.warn, kind === "touch"); else if (tip) p.hud.prompt(tip + (act && kind !== "touch" ? `\n${todo}` : ""), false, kind === "touch"); else p.hud.prompt(busy || s.buried ? "" : f ? sky : ask ? `${n.call}  Call Tom Collins for a tow` : clock < intro && !p.lesson && !p.arms?.active && !(on && act) ? how : todo); return act;
 }
 
 const states: (EngineState | null)[] = [null, null], look = new THREE.Vector3(), dir = new THREE.Vector3();
@@ -1207,15 +1490,21 @@ function advance(real: number) {
       if (!paused && controls.playing) pause();
     }
   }
+  if (practice) players.forEach(readyWeapon);
   const first = players[0], foot = first?.walker;
   const call = !!first && strayed(first) && !first.line && kitty.driver !== 0 && !hunt.carries(0) && first.zoom < .4 && offer?.does === "use" && !wild.bout(0);
   touch.root.classList.toggle("chair",!!first?.chair);
-  touch.show(controls.playing && !riderPanels[0] && players.length === 1 && controls.kinds[0] === "touch", foot?.onFoot, offer, foot?.onFoot && foot.open && !first?.chair && !hunt.carries(0) && !wild.bout(0) && !rangers.helping(0) && !(players[0].zoom > 0.4) ? foot.skis : null, players[0] && canSpy(players[0]) ? players[0].zoom > 0.4 : null, !!players[0] && !!wings(players[0]), kitty.driver === 0, call, !!first?.line, !!foot?.flying); controls.pollStart(); controls.menus(real); duo?.tick();
+  touch.show(controls.playing && !riderPanels[0] && players.length === 1 && controls.kinds[0] === "touch", foot?.onFoot, offer, foot?.onFoot && foot.open && !first?.chair && !hunt.carries(0) && !wild.bout(0) && !rangers.helping(0) && !(players[0].zoom > 0.4) ? foot.skis : null, players[0] && canSpy(players[0]) ? players[0].zoom > 0.4 : null, !!players[0] && !!wings(players[0]), kitty.driver === 0, call, !!first?.line, !!foot?.flying, first?.arms?.active); controls.pollStart(); controls.menus(real); duo?.tick();
   if (atlas || (mode === "menu" && !pose) || ui.querySelector(".logbook")) return;
   if (paused) return draw(0);
   slowFor -= real; slow += ((slowFor > 0 ? 0.3 : 1) - slow) * damp(slowFor > 0 ? 18 : 5, real); const dt = real * slow; clock += dt; acc += dt; lifts?.update(clock);
-  const hands: Hands[] = players.map((p, i) => kitty.driver === i ? controls.read(i, real, "ride", false, Infinity) : controls.read(i, real, wings(p) ? "fly" : p.walker.onFoot ? "foot" : "ride", canSpy(p) || (mode === "pvp" && p.walker.onFoot), wings(p) ? Infinity : p.walker.onFoot || p.lesson?.ask ? 0 : speedOf(p.sled) < 3 && sim.phase !== "grid" ? 0.5 : Infinity)), riding = hands.map((h, i) => (players[i].walker.onFoot ? null : h));
-  hands.forEach((h, i) => { const p = players[i]; if (mode === "pvp") return stepDuel(p, i, h, dt); if (rangers.helping(i)) { p.held = h.toss; p.looked = h.look; controls.hum(i, 0); return; } if (p.chair || p.line || kitty.driver === i) return; p.walker.dual = using[i] === "pad"; if (wild.bout(i)) h.reset = h.toss = false; glasses(p, i, h, dt); flying(i, p, h); controls.hum(i, p.walker.onFoot ? 0 : strain(p.sled)); if (p.sled.buried && (h.use || h.reset)) { h.use = h.reset = false; heave(i); } if (p.tank.empty && !p.borrowed && !wings(p)) { h.throttle *= 0.1; h.boost = false; p.sled.wheelie = 0; } if (h.reset && p.walker.onFoot && !hunt.carries(i)) bring(i); if (h.reset && !p.sled.parked && !p.walker.onFoot && sim.phase !== "grid" && p.sled.dead <= 0 || p.sled.stuck > 2.2) p.sos = true; if (p.sos && (p.sled.grounded || p.sled.dead > 0 || p.sled.stuck > 2.2)) { p.sos = false; tow(i); } else if (fetched(p.sled) === 0 && p.sled.grounded) fetch(i); guidance(p, i, h, dt); });
+  const hands: Hands[] = players.map((p, i) => kitty.driver === i ? controls.read(i, real, "ride", false, Infinity) : controls.read(i, real, wings(p) ? "fly" : p.walker.onFoot ? "foot" : "ride", canSpy(p) || (mode === "pvp" && p.walker.onFoot), wings(p) ? Infinity : p.walker.onFoot || p.lesson?.ask ? 0 : speedOf(p.sled) < 3 && sim.phase !== "grid" ? 0.5 : Infinity, p.arms?.active)), riding = hands.map((h, i) => (players[i].walker.onFoot ? null : h));
+  hands.forEach((h, i) => { const p = players[i]; if (mode === "pvp") return stepDuel(p, i, h, dt); if (rangers.helping(i)) { p.held = h.toss; p.looked = h.look; controls.hum(i, 0); return; } if (p.chair || p.line || kitty.driver === i) return; p.walker.dual = using[i] === "pad";
+    if (p.walker.sheltered || p.service) {
+      p.held = h.toss; p.looked = h.look; p.triple.press(h.wing, clock, true); controls.hum(i, 0);
+      return;
+    }
+    if (wild.bout(i)) h.reset = h.toss = false; if (p.arms?.active === "rifle") aim(p, i, h, dt); else glasses(p, i, h, dt); flying(i, p, h); controls.hum(i, p.walker.onFoot ? 0 : strain(p.sled)); if (p.sled.buried && (h.use || h.reset)) { h.use = h.reset = false; heave(i); } if (p.tank.empty && !p.borrowed && !wings(p)) { h.throttle *= 0.1; h.boost = false; p.sled.wheelie = 0; } if (h.reset && p.walker.onFoot && !hunt.carries(i)) bring(i); if (h.reset && !p.sled.parked && !p.walker.onFoot && sim.phase !== "grid" && p.sled.dead <= 0 || p.sled.stuck > 2.2) p.sos = true; if (p.sos && (p.sled.grounded || p.sled.dead > 0 || p.sled.stuck > 2.2)) { p.sos = false; tow(i); } else if (fetched(p.sled) === 0 && p.sled.grounded) fetch(i); guidance(p, i, h, dt); });
   let n = 0; while (acc >= DT && n++ < 14) { acc -= DT; ice.sync(); if (mode === "school" && !tom.busy) tom.rig.keep(); for (const r of rivals) r.keep(); for (const p of players) p.rig.keep(); sim.step(riding); } if (sim.course) rings?.update(sim.time); if (n > 14) acc = 0;
   if (mode === "race") sim.pace(); for (const e of sim.events.splice(0)) hear(e);
   if (mode === "race" && counted > 0) { const c = sim.phase === "grid" ? Math.ceil(sim.count) : 0; if (c < counted) { counted = c; audio.cue(c ? "count" : "go"); audio.voice([`tom.${["go", "one", "two", "three"][c]}.1`], 2); players.forEach((_, i) => say(i, c ? String(c) : "Go", "big")); if (!c) { intro = clock + 7; if (sim.course) players.forEach(p => (p.air = clock + 16)); tom.flag = "down"; } } }
@@ -1228,8 +1517,8 @@ function advance(real: number) {
     });
     r.sync(a,dt,clock,close ? fx : undefined);
   }
-  const movers = [...sim.sleds.filter(s => s.dead <= 0 && !s.parked).map(s => ({ x: s.x, z: s.z, speed: speedOf(s) })), ...players.filter((p, i) => p.walker.onFoot && !rangers.helping(i)).map(p => ({ x: p.walker.x, z: p.walker.z, speed: p.walker.skis ? p.walker.speed : 2 }))];
-  wild.update(dt, mode === "pvp" ? [] : [...sim.sleds.filter(s => s.dead <= 0 && !s.parked && !s.flight), ...players.filter((p, i) => p.walker.onFoot && !p.walker.flight && !rangers.helping(i)).map((p): Mover => ({ x: p.walker.x, z: p.walker.z, vx: p.walker.vx, vz: p.walker.vz, human: p.sled.human }))]);
+  const movers = [...sim.sleds.filter(s => s.dead <= 0 && !s.parked).map(s => ({ x: s.x, z: s.z, speed: speedOf(s) })), ...players.filter((p, i) => p.walker.onFoot && !p.walker.sheltered && !rangers.helping(i)).map(p => ({ x: p.walker.x, z: p.walker.z, speed: p.walker.skis ? p.walker.speed : 2 }))];
+  wild.update(dt, mode === "pvp" ? [] : [...sim.sleds.filter(s => s.dead <= 0 && !s.parked && !s.flight), ...players.filter((p, i) => p.walker.onFoot && !p.walker.sheltered && !p.walker.flight && !rangers.helping(i)).map((p): Mover => ({ x: p.walker.x, z: p.walker.z, vx: p.walker.vx, vz: p.walker.vz, human: p.sled.human }))]);
   for (const i of wild.lost.splice(0)) { const p = players[i]; if (p) beginRangerRescue(p, i); }
   care(dt);
   if (slide && mode !== "school") { slide.update(dt, sim, fx); if (slide.state === "lying") { if (!laid) { laid = true; ropes.seat(); } wild.hazards.push(...slide.hazards); } else laid = false; players.forEach((p, i) => { const k = p.walker.onFoot ? 0 : slide.near(p.sled); if (k > 0) { p.chase.hit(k * dt * 1.6); } }); }
@@ -1240,7 +1529,14 @@ function advance(real: number) {
     say(s.human, s.text);
     if (mode === "ride" && s.kind !== "skiers") discover(s.human, { track: level.id, x: s.x, z: s.z, name: { moose: "Moose", bear: "Black bear", antelope: "Pronghorn" }[s.kind] });
   }
-  if (!isStunt(level.id)) for (const s of legends.update(dt, players.flatMap(lookout))) say(s.human, s.text);
+  if (!isStunt(level.id)) for (const s of legends.update(dt, players.flatMap(lookout), mode === "ride")) {
+    say(s.human, s.text);
+    if (mode === "ride" && !logbook.packs[s.human].jobs?.legends?.includes(s.who)) later(2, () => {
+      const p = players[s.human];
+      if (!p || p.zoom || p.walker.indoors || legends.target()?.who !== s.who) return;
+      say(s.human, p.arms?.active === "rifle" ? "Pack your rifle to use binoculars" : p.walker.onFoot ? "Use your binoculars for a picture" : "Get off and use your binoculars");
+    });
+  }
   if (mode === "ride" && !isStunt(level.id)) lanternRun(dt);
   for (const r of [...fleet.all.flatMap(v => v.driver === null && v.rig || []), ...players.flatMap(p => p.borrowed?.rig ?? [])]) { r.keep(); r.sync(1, dt, clock); }
   players.forEach((p, i) => { p.rig.sync(a, dt, clock, fx); p.rig.rider.visible = !p.walker.onFoot;
@@ -1259,9 +1555,34 @@ function advance(real: number) {
     if (p.chair) return rideLift(p,i,h.use);
     if (kitty.driver === i) return driveKitty(p,i,h,dt);
     if (p.line) { p.hud.prompt(""); reel(p, i, h, dt); return; }
+    const inside = town?.visits.get(i);
+    p.hud.root.classList.toggle("visiting", !!inside);
+    p.hud.root.classList.toggle("observing", p.zoom > .4);
+    if (inside?.door.open?.() === false && town) {
+      riderPanels[i]?.close();
+      town.leave(p.walker);
+      say(i, "The hut collapsed · Back outside");
+      return;
+    }
     const act = readouts(i, p);
-    if (h.use && act) { act.act(); if (match) Object.assign(h, STILL); }
-    if (p.chair || kitty.driver === i || p.line) return;
+    if (h.use && act) {
+      act.act();
+      if (match) Object.assign(h, STILL);
+      else if (p.arms?.active) h.fire = h.missile = false;
+    }
+    if (p.chair || kitty.driver === i || p.line || p.service) return;
+    if (town && p.walker.sheltered) {
+      if (riderPanels[i]) return;
+      if (inside) {
+        if (h.reset) { town.leave(p.walker); return; }
+        town.visits.step(i, h, p.walker.dual, h.aimX, h.aimY, dt);
+        if (inside.speed > .3 && clock >= p.nextStep) {
+          audio.cue("walk.wood", .48, pan(i)); p.nextStep = clock + (h.boost ? .24 : .4);
+        }
+      }
+      return;
+    }
+    if (inside) return;
     skiing(i, p, h, dt);
     if (p.walker.onFoot) {
       const w = p.walker, x = w.x, z = w.z, legs = w.flight ? h : { ...h, throttle: Math.max(h.throttle, h.ahead), brake: Math.max(h.brake, -h.ahead) };
@@ -1285,9 +1606,18 @@ function advance(real: number) {
       if (Math.hypot(q.x - px, q.z - pz) < 80) discover(i, { track: level.id, name: "Bison", x: px, z: pz });
       const got = calves.take(q.x, q.y, q.z); if (got) { discover(i, { track: level.id, name: "Moose calf", x: got.x, z: got.z }); audio.cue("pet", 1, pan(i)); audio.cue(calves.found === calves.spots.length ? "complete" : "pickup", 1, pan(i)); fx.bricks(got.x, got.y + 1, got.z, 0, 9, 0, 18, [0xffb400, 0xffd75a], 7); p.sled.score += 1000; say(i, got.what, "warm"); tally(i, { kind: "calf" }); if (calves.found === calves.spots.length) speak(i, "tom.moose"); } } });
   audio.muteBirds(birdsMuted(set.weather, stage.storm, players, kitty));
-  if (mode === "ride") { wild.follow(dt); wander(dt); fuel(dt); } camps.forEach(c => c.camp.update(clock, dt, movers.map(m => { const [x, z] = c.toLocal(m.x, m.z); return { x, z, speed: m.speed }; }), stage.night)); if (crowd.group.visible) crowd.update(dt, clock, movers); calves.update(clock); if (players.length && cabin.greet(players.filter(p => p.walker.onFoot && !p.walker.mount).map(p => p.walker))) audio.cue(cabin.wantOpen ? "door" : "close", 0.7); cabin.update(dt, clock, stage.night); porch.group.visible = !cabin.building; porch.update(dt, movers.some(m => m.x * m.x + m.z * m.z < 90 * 90 && m.speed > 6)); scenery?.pulse(clock); loop.pulse(clock); fx.balls(sim.balls); powerups.update(mode === "race" ? [...rivals, ...players.map(p => p.rig)] : [], sim.balls, dt, clock, fx); for (const s of sim.sleds) if (s.snowed > 0 && s.dead <= 0 && Math.random() < dt * 45) fx.puff(s.x, s.y + 1.6, s.z, s.vx * 0.6 + (Math.random() - 0.5) * 5, 2, s.vz * 0.6 + (Math.random() - 0.5) * 5, 0.8, 0.8, 0, 0.6); fx.update(dt);
+  if (mode === "ride") {
+    wild.follow(dt); wander(dt); fuel(dt);
+    const outdoors = players.flatMap(p => p.walker.onFoot && !p.walker.sheltered ? [p.walker] : []);
+    town?.traffic.update(dt, [...outdoors, ...sim.sleds.filter(s => s.dead <= 0), ...(kitty.group.visible ? [kitty.at] : [])], stage.night);
+    town?.visits.update(dt, players.map(p => p.service?.kind));
+    town?.homes.update(dt, players.flatMap(p => p.service?.fridge ?? []));
+    animals?.update(dt, [...outdoors, ...players.filter(p => !p.walker.onFoot).map(p => p.sled)]);
+  }
+  camps.forEach(c => c.camp.update(clock, dt, movers.map(m => { const [x, z] = c.toLocal(m.x, m.z); return { x, z, speed: m.speed }; }), stage.night)); if (crowd.group.visible) crowd.update(dt, clock, movers); calves.update(clock); if (players.length && cabin.greet(players.filter(p => p.walker.onFoot && !p.walker.mount).map(p => p.walker))) audio.cue(cabin.wantOpen ? "door" : "close", 0.7); cabin.update(dt, clock, stage.night); porch.group.visible = !cabin.building; porch.update(dt, movers.some(m => m.x * m.x + m.z * m.z < 90 * 90 && m.speed > 6)); scenery?.pulse(clock); loop.pulse(clock); fx.balls(sim.balls); powerups.update(mode === "race" ? [...rivals, ...players.map(p => p.rig)] : [], sim.balls, dt, clock, fx); for (const s of sim.sleds) if (s.snowed > 0 && s.dead <= 0 && Math.random() < dt * 45) fx.puff(s.x, s.y + 1.6, s.z, s.vx * 0.6 + (Math.random() - 0.5) * 5, 2, s.vz * 0.6 + (Math.random() - 0.5) * 5, 0.8, 0.8, 0, 0.6); fx.update(dt);
   smoke += dt; if (cabin.stove && cabin.group.visible && !cabin.building && smoke > 0.14) { smoke = 0; fx.puff(cabin.pipe.x, cabin.pipe.y + cabin.y, cabin.pipe.z, 1.2 + Math.random(), 2.6 + Math.random(), 0.3, 0.9, 5, 1, 0.3); }
   if (match) fight(match, dt, hands);
+  else if (practice) practiceShots(practice, dt, hands);
   bankScores(); sound(hands); if (mode === "race" && sim.phase === "over" && !sheet && (over += real) > 3.2) finish(); draw(dt, hands);
 }
 let laid = false;
@@ -1305,7 +1635,7 @@ function neighbours() {
 /** Three quick presses of the drift button take a sled or a horse into the sky, in the free ride, and three more bring it down. With the stick to one side a press is a trick. */
 function flying(i: number, p: Player, h: Hands) {
   const w = p.walker, was = wings(p); if (!sim.course && mode !== "pvp" && (mode !== "ride" || hunt.carries(i) || p.borrowed)) return;
-  if (!sim.course && p.triple.press(h.wing, clock, !!was && Math.hypot(h.steer, h.ahead) > 0.35)) { if (w.onFoot) w.fly(); else sim.wings(p.sled); const f = wings(p); if (f && !was) { if (controls.kinds[i] === "touch") say(i, "Tap Trick 3× to land", "warm"); else say(i, "Fly!", "big warm"); p.air = clock + 14; audio.cue("whoosh", 1, pan(i)); audio.cue(w.onFoot || horsey() ? "neigh" : "overdrive", 0.7, pan(i)); p.flash = 0.2; } else if (f) say(i, f.landing ? "Going down" : "Up again"); }
+  if (!sim.course && p.triple.press(h.wing, clock, !!was && Math.hypot(h.steer, h.ahead) > 0.35)) { if (!was && underCover(w.onFoot ? w : p.sled, cabin.y)) return say(i, "Head outside to fly"); if (w.onFoot) w.fly(); else sim.wings(p.sled); const f = wings(p); if (f && !was) { if (controls.kinds[i] === "touch") say(i, "Tap Trick 3× to land", "warm"); else say(i, "Fly!", "big warm"); p.air = clock + 14; audio.cue("whoosh", 1, pan(i)); audio.cue(w.onFoot || horsey() ? "neigh" : "overdrive", 0.7, pan(i)); p.flash = 0.2; } else if (f) say(i, f.landing ? "Going down" : "Up again"); }
   const f = wings(p); if (f?.stalled && !p.stalled) { say(i, "Too slow! Nose down", "big"); audio.cue("warning", 0.8, pan(i)); } p.stalled = !!f && f.hold < (p.stalled ? 0.9 : 0.5); if (f) h.reset = false; for (const t of f?.done.splice(0) ?? []) { p.combo = clock - p.trickAt < 5 ? Math.min(4, p.combo + 1) : 1; p.trickAt = clock; const s = p.sled, name = t === "roll" ? "Barrel roll" : "Loop", paid = sim.settled(s) ? 0 : 250 * p.combo, before = s.charge; s.score += paid; if (sim.course) s.charge = Math.min(1, before + 0.15); if (mode === "race") best(s.run, p.combo > 1 ? `${name} x${p.combo}` : name, paid); reward(i, name, p.combo, paid, sim.course ? s.charge - before : undefined); audio.cue("trick", 0.8, pan(i)); }
   if (f && h.boost && !p.swift && (w.onFoot || horsey())) audio.cue("whoosh", 0.8, pan(i)); p.swift = !!f && h.boost; if (p.aloft && !f && w.onFoot) { audio.cue("land", 0.6, pan(i)); } p.aloft = !!f;
   const hit = w.struck; w.struck = null; if (hit) { if (hit.tree >= 0) sim.fell(hit.tree, p.sled); if (hit.hard) { p.sled.score -= 250; say(i, "Crash!", "big"); p.flash = 0.4; audio.cue("smash", 1, pan(i)); audio.cue("neigh", 0.7, pan(i)); controls.rumble(i, 1, 1, 450); } }
@@ -1333,7 +1663,7 @@ function skiing(i: number, p: Player, h: Hands, dt: number) {
 function weather(dt: number) {
   if ((mode === "race" || mode === "ride") && sim.phase !== "grid") blow += dt; const k = mode === "race" || mode === "ride" ? gale(sim.course && set.weather === "storm" ? "fair" : set.weather, blow, luck) : 0; stage.weather(k);
   if (stormy !== k > 0.15) { stormy = !stormy; if (stormy) players.forEach((_, i) => say(i, "Blizzard!", "big")); if (!stormy || (mode === "race" && !sim.course)) both(stormy ? "tom.storm" : "tom.blown", stormy ? 2 : 1, p => !tom.helping(p.sled)); }
-  players.forEach((p, i) => { const s = p.sled, on = p.walker.onFoot, was = p.visor; p.visor = soak(was, on ? (p.walker.indoors ? 0 : k * 0.12 + blast(p.walker.flight?.boost ? 1 : 0)) : spray(s, sim.sleds, k, slide?.state === "run" ? slide.near(s) : 0), dt); if (was <= 0.01) stage.views[i].seed = Math.floor(Math.random() * 97); if (was < 0.5 && p.visor >= 0.5) audio.cue("spray", 0.5, pan(i)); });
+  players.forEach((p, i) => { const s = p.sled, on = p.walker.onFoot, was = p.visor; p.visor = (p.warmUntil ?? 0) > clock ? 0 : soak(was, on ? (p.walker.indoors ? 0 : k * 0.12 + blast(p.walker.flight?.boost ? 1 : 0)) : spray(s, sim.sleds, k, slide?.state === "run" ? slide.near(s) : 0), dt); if (was <= 0.01) stage.views[i].seed = Math.floor(Math.random() * 97); if (was < 0.5 && p.visor >= 0.5) audio.cue("spray", 0.5, pan(i)); });
 }
 const splat = (p: Player | undefined, much: number) => { if (p) p.visor = Math.min(1, p.visor + much); };
 /** What Tom has to say about how it is going: the next part of the lesson, or a word when somebody is lost. */
@@ -1412,11 +1742,17 @@ function draw(dt: number, hands: Hands[] = []) {
   wallets();
   stage.resize(innerWidth, innerHeight); const R = rects(), aspect = (i: number) => (innerWidth * R[i][2]) / (innerHeight * R[i][3]); for (const l of lamps.pos) l.w = 0; const dark = Math.max(stage.night, smooth(0.05, 0.4, stage.storm)); shine(dark); glow(clock); ropes.light(players.length ? Math.max(stage.night * 0.7, stage.storm * 3.2) : 0);
   const lead = players.length ? null : rivals[0]; if (lead && dark > 0.1) lamp(0, lead);
-  players.forEach((p, i) => { const v = stage.views[i], w = p.walker, s = p.sled; const rescue = rangers.helping(i); if (rescue) lamp(i, rescue, dark); else if (kitty.driver === i) lamp(i,kitty,dark); else if (w.onFoot && !w.mount && logbook.packs[i].light) {
+  players.forEach((p, i) => { const v = stage.views[i], w = p.walker, s = p.sled; const rescue = rangers.helping(i);
+    if (town?.visits.get(i)) {
+      v.flash = p.flash; v.splash = v.sonic = v.heat = v.rush = v.snow = 0;
+      v.vel.set(0,0,0);
+      return;
+    }
+    if (rescue) lamp(i, rescue, dark); else if (kitty.driver === i) lamp(i,kitty,dark); else if (w.onFoot && !w.mount && logbook.packs[i].light) {
     const a = p.zoom > .4 ? p.aim.yaw : w.facing;
     lamps.pos[i].set(w.x, w.y + 1.65, w.z, 3);
     dir.set(Math.sin(a), -.23, -Math.cos(a)).normalize(); lamps.dir[i].set(dir.x, dir.y, dir.z, 0);
-  } else if (dark > 0.1 && s.dead <= 0 && !w.onFoot) lamp(i, p.rig, dark); if (dark > 0.1 && players.length === 1 && kitty.group.visible && kitty.driver === null) lamp(1, kitty, dark); v.splash = w.onFoot && w.indoors ? 0 : p.visor; v.sonic = p.rig.shock?.power ?? 0; if (dt > 0) { const h = hands[i], back = !w.skis && !!h?.look; if (back || p.zoom > 0) p.gaze.clear(); else p.gaze.turn(h?.aimX ?? 0, h?.aimY ?? 0, w.onFoot ? (w.free ? 0 : w.speed) : s.flight?.v ?? speedOf(s), dt); if (rescue) {
+  } else if (dark > 0.1 && s.dead <= 0 && !w.onFoot) lamp(i, p.rig, dark); if (dark > 0.1 && players.length === 1 && kitty.group.visible && kitty.driver === null) lamp(1, kitty, dark); v.splash = w.onFoot && (w.indoors) ? 0 : p.visor; v.sonic = p.rig.shock?.power ?? 0; if (dt > 0) { const h = hands[i], back = !w.skis && !!h?.look; if (back || p.zoom > 0) p.gaze.clear(); else p.gaze.turn(h?.aimX ?? 0, h?.aimY ?? 0, w.onFoot ? (w.free ? 0 : w.speed) : s.flight?.v ?? speedOf(s), dt); if (rescue) {
       p.gaze.clear(); rangers.view(i, v.cam, aspect(i)); v.focus.copy(rescue.bed); v.vel.set(0,0,0); v.rush = v.heat = 0; v.snow = 1;
     } else if (p.chair && clock >= p.chair.start) {
       const a = w.yaw + p.gaze.yaw + (back ? Math.PI : p.chair.lift ? -.74 : .74);
@@ -1454,16 +1790,36 @@ function draw(dt: number, hands: Hands[] = []) {
     const dots = [...(slide && slide.state !== "quiet" ? [{ ...slide.middle, color: "#ffffff", r: 9 + (slide.state === "lying" ? 0 : Math.sin(clock * 12) * 3) }] : []), ...(mode === "ride" ? level.hills.map(({ at: [x, north] }) => ({ x, z: -north, color: "#ff8a3a", r: 2.5 })) : []), ...wild.dots(), ...legends.dots(), ...lanterns.dots(), ...players.flatMap((_, i) => { const r = rangers.helping(i); return r ? [{ x: r.at.x, z: r.at.z, color: "#2c5a34", r: 6 }] : []; }), ...(kitty.group.visible ? [{ x: kitty.at.x, z: kitty.at.z, color: "#c4161f", r: 5 }] : []), ...(mode === "race" ? players.flatMap(p => p.sled.done ? [] : [{ ...raceTarget(p.sled), onlyPlayer: p.hud.player, color: "#ffc233", r: 6 + Math.sin(clock * 6) * 2, keep: !!sim.course }]) : []), ...(mode === "ride" && shifts ? shifts.dots() : []), ...(mode === "ride" ? calves.spots.filter(s => !s.found).map(s => ({ x: s.x, z: s.z, color: "#ffc233", r: 3 })) : []), ...(mode === "ride" ? [{ x: eric.x, z: eric.z, color: "#2c7a3f", r: 5 }, { x: santa.x, z: santa.z, color: "#ff4a50", r: 5 }, ...herds.dots(), ...herd.all.map(h => ({ x: h.x, z: h.z, color: "#b9783f", r: 3 })), ...players.flatMap((p, i) => { const g = star(p, i); return g ? [{ x: g.x, z: g.z, onlyPlayer: p.hud.player, color: "#ffe27a", r: 6 + Math.sin(clock * 6) * 2, keep: true }] : []; })] : []), ...sim.sleds.filter(s => s.human < 0).map(s => ({ x: s.x, z: s.z, color: "#cfd8e6", r: 3.5 })), ...(outpost ? [{ x: outpost.x, z: outpost.z, color: "#35d07f", r: 7, keep: true }] : []), ...(level.route ? [{...MILL_GAS, color: "#35d07f", r: 7, keep: true }] : []), ...players.map(p => ({ keep: true, player: p.hud.player, yaw: p.walker.onFoot ? p.walker.facing : p.sled.yaw, x: p.walker.onFoot ? p.walker.x : p.sled.x, z: p.walker.onFoot ? p.walker.z : p.sled.z, color: `#${p.sled.color.toString(16).padStart(6, "0")}`, r: 11 }))]; map.draw(dots, players.map(p => p.hud));
   }
   for (const p of riderPanels) p?.tick(clock);
-  stage.render(R, sim.time, clock, i => { const c = stage.views[i].cam; c.updateMatrixWorld(); stage.views[i].clear = !pose && clearRiderView(i); if (duo) booths.forEach((b, k) => { b.group.visible = k === i; }); const s = mode === "race" && players[i] && !players[i].sled.done ? players[i].sled : null; players[i]?.hud.bearing(s && sim.phase !== "over" ? bearing(s, raceTarget(s)) : null); powerups.show(sim, s && sim.phase !== "over" ? s : null, c, clock); gates.light(mode === "race" && !sim.course ? players[i]?.sled ?? null : null, clock); if (rings && sim.course) { rings.light(s, sim.time, clock); const r = s && rings.of(s); players[i]?.hud.next(s && s.dead <= 0 ? rings.mark(s, sim.time, c) : null, r?.kind === "finish" ? "Finish" : r?.kind === "blue" ? "Speed ring" : r?.kind === "swing" ? "Swinging ring" : "Next ring"); } else if (players[i]) { const G = world.track.gates.length, g = s ? gates.of(s) : 0; players[i].hud.next(s && !tom.helping(s) ? gates.mark(s, c) : null, level.route && g===G-1 ? "Finish line" : g ? `Checkpoint ${g} of ${G - (level.route ? 2 : 1)}` : s && s.laps >= sim.laps - 1 && s.along > 0 && s.passed > 1 ? "Finish line" : "Start line"); } if (mode === "ride") lanterns.light(i, c.position, clock); if (mode === "ride" && players[i]) { const p = players[i], g = p.zoom > 0 ? null : star(p, i); p.hud.next(g ? mark(g.x, g.y, g.z, p.walker.onFoot ? p.walker : p.sled, c) : null, g?.text ?? "", g?.close); players.forEach((q, k) => { const own = k === i && (q.zoom > 0 || q.walker.atEyes); q.walker.mesh.visible = q.thrown !== undefined || (kitty.driver !== k && q.walker.onFoot && !own); if (q.walker.mount) for (const m of q.walker.mount.meshes) m.visible = !own; }); } if (mode === "pvp" && players[i]) sights(i, c); fx.px.value = innerHeight * stage.scale * R[i][3]; for (const k of camps) { k.camp.group.updateMatrixWorld(); k.camp.detail(Math.hypot(c.position.x - k.x, c.position.z - k.z)); } }, !!duo);
-  players.forEach((p, i) => { if (!p.shot) return; const url = snapshot(canvas, R[i]); if (url) keepPhoto(i, p.shot, url, logbook.packs[i].jobs?.photos ?? []); p.shot = undefined; p.flash = 0.5; });
+  stage.render(R, sim.time, clock, i => {
+    const c = stage.views[i].cam;
+    const room = town?.visits.view(i, c, aspect(i));
+    if (room) {
+      const hud = players[i].hud;
+      hud.sight(null); hud.next(null, ""); hud.bearing(null);
+      return room;
+    }
+    c.updateMatrixWorld(); stage.views[i].clear = !pose && clearRiderView(i); if (duo) booths.forEach((b, k) => { b.group.visible = k === i; }); const s = mode === "race" && players[i] && !players[i].sled.done ? players[i].sled : null; players[i]?.hud.bearing(s && sim.phase !== "over" ? bearing(s, raceTarget(s)) : null); powerups.show(sim, s && sim.phase !== "over" ? s : null, c, clock); gates.light(mode === "race" && !sim.course ? players[i]?.sled ?? null : null, clock); if (rings && sim.course) { rings.light(s, sim.time, clock); const r = s && rings.of(s); players[i]?.hud.next(s && s.dead <= 0 ? rings.mark(s, sim.time, c) : null, r?.kind === "finish" ? "Finish" : r?.kind === "blue" ? "Speed ring" : r?.kind === "swing" ? "Swinging ring" : "Next ring"); } else if (players[i]) { const G = world.track.gates.length, g = s ? gates.of(s) : 0; players[i].hud.next(s && !tom.helping(s) ? gates.mark(s, c) : null, level.route && g===G-1 ? "Finish line" : g ? `Checkpoint ${g} of ${G - (level.route ? 2 : 1)}` : s && s.laps >= sim.laps - 1 && s.along > 0 && s.passed > 1 ? "Finish line" : "Start line"); } if (mode === "ride") lanterns.light(i, c.position, clock); if (mode === "ride" && players[i]) { const p = players[i], g = p.zoom > 0 ? null : star(p, i); p.hud.next(g ? mark(g.x, g.y, g.z, p.walker.onFoot ? p.walker : p.sled, c) : null, g?.text ?? "", g?.close, p.pin && !p.zoom ? mark(p.pin.x, height(world, p.pin.x, p.pin.z) + 3, p.pin.z, p.walker.onFoot ? p.walker : p.sled, c) : null); players.forEach((q, k) => { const own = k === i && (q.zoom > 0 || q.walker.atEyes); q.walker.mesh.visible = q.thrown !== undefined || (kitty.driver !== k && q.walker.onFoot && !town?.visits.get(k) && !own); if (q.walker.mount) for (const m of q.walker.mount.meshes) m.visible = !own; }); } if (practice) practiceSight(i, c); if (mode === "pvp" && players[i]) sights(i, c); fx.px.value = innerHeight * stage.scale * R[i][3]; for (const k of camps) { k.camp.group.updateMatrixWorld(); k.camp.detail(Math.hypot(c.position.x - k.x, c.position.z - k.z)); } }, !!duo);
+  players.forEach((p, i) => { const shot = p.shot; if (!shot) return; p.shot = undefined; p.flash = 0.5;
+    if ("legend" in shot) return snapLegend(i, shot.legend, () => snapshot(canvas, R[i])); const url = snapshot(canvas, R[i]); if (url) keepPhoto(i, shot.bird, url, pictured(logbook.packs[i])); });
 }
-function clearRiderView(i: number) { if (mode === "build") return true; const p = players[i], w = p?.walker; return mode === "ride" && !!w?.onFoot && !w.skis && !w.flight && !w.indoors && !p.zoom && !p.chair && kitty.driver !== i && !rangers.helping(i); }
+function clearRiderView(i: number) {
+  if (mode === "build") return true;
+  const p = players[i], w = p?.walker;
+  if (!w || p.zoom || p.chair || kitty.driver === i || rangers.helping(i)) return false;
+  if (w.onFoot) return mode === "ride" && !w.skis && !w.flight && !w.indoors;
+  return !!world.trees.width && (mode === "ride" || mode === "race") && !p.sled.flight;
+}
 function lamp(i: number, r: { at: THREE.Vector3; yaw: number }, dark = 1) { dir.set(Math.sin(r.yaw), -0.1, -Math.cos(r.yaw)).normalize(); lamps.pos[i].set(r.at.x + dir.x * 2.8, r.at.y + 1.3, r.at.z + dir.z * 2.8, 2.4 * dark); lamps.dir[i].set(dir.x, dir.y, dir.z, 0); }
 
 /** A fixed camera for taking pictures of the game (tools/play.ts); null in play. */
 let pose: { from: [number, number, number]; at: [number, number, number]; fov: number } | null = null;
 declare global { interface Window { cabinRacer: unknown } }
-if (!HOSTED) window.cabinRacer = { shifts, fleet, lifts, map, eric, outpost, santa, herd, herds, birds, hunt, spot, places, slide, kitty, set blow(t: number) { blow = t; }, controls, gates, level, wild, legends, lanterns, rangers, sim, stage, cabin, camps, calves, world, height: (x: number, z: number) => height(world, x, z), tom, booth, booths, start, go, build, home, STEP, get set() { return set; }, advance, set pose(p: typeof pose) { pose = p; }, get players() { return players; }, get mode() { return mode; }, get match() { return match; }, get fighters() { return fighters; }, get slowFrames() { return slowFrames; } };
+const summon = (who: Legend, i = 0) => {
+  const p = players[i]; if (!p) return null; const on = p.walker.onFoot, { x, z } = on ? p.walker : p.sled, yaw = on ? p.walker.facing : p.sled.yaw;
+  for (let k = 0; k < 16; k++) { const a = yaw + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * Math.PI / 8; if (legends.summon(who, { human: i, x, z, vx: Math.sin(a) * 10, vz: -Math.cos(a) * 10 })) return legends.target(); }
+  return null;
+};
+if (!HOSTED) window.cabinRacer = { get town() { return town; }, get animals() { return animals; }, logbook, summon, shifts, fleet, lifts, map, eric, outpost, santa, herd, herds, birds, hunt, spot, places, slide, kitty, set blow(t: number) { blow = t; }, controls, gates, level, wild, legends, lanterns, rangers, sim, stage, cabin, camps, calves, world, height: (x: number, z: number) => height(world, x, z), tom, booth, booths, start, go, build, home, STEP, get set() { return set; }, advance, set pose(p: typeof pose) { pose = p; }, get players() { return players; }, get mode() { return mode; }, get match() { return match; }, get fighters() { return fighters; }, get slowFrames() { return slowFrames; } };
 await loading(0.97, "Warming up the engines");
 if (first) dispatch(first); else home();
 requestAnimationFrame(t => { last = t; tick(t); requestAnimationFrame(() => requestAnimationFrame(loaded)); });

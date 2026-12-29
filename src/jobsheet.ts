@@ -1,6 +1,7 @@
 import { KINDS } from "./birds";
 import { icon } from "./gear";
 import { isPaid, type Job, JOBS, progressOf } from "./jobs";
+import { LEGENDS, WHO } from "./legends";
 import type { Logbook, Pack } from "./logbook";
 import { album } from "./photos";
 import { el, riderName, type Settings } from "./ui";
@@ -17,7 +18,14 @@ function strip(p: Pack, seat: number, target: number) {
     frame.append(url ? el("img", { src: url, alt: bird.name, error: () => frame.replaceChildren(icon(bird.name)) }) : icon(bird.name)); return frame;
   }));
 }
-/** The six jobs of one rider. Each is a button, so a controller can reach it and scroll to it. */
+function legendStrip(p: Pack, seat: number) {
+  const mine = album(seat);
+  return el("span", { class: "job-photos legends" }, ...WHO.map(who => {
+    const name = LEGENDS[who], url = mine[who], taken = p.jobs?.legends?.includes(who), frame = el("span", taken ? { title: name } : { class: "empty" }, name);
+    if (taken && url) frame.replaceChildren(el("img", { src: url, alt: name, error: () => frame.replaceChildren(name) }));
+    return frame;
+  }));
+}
 export function jobBoard(book: Logbook, shelf: JobShelf, body: HTMLElement, redraw: (id: string) => void, riders: HTMLElement[] = []) {
   const p = book.packs[shelf.player], done = JOBS.filter(q => isPaid(p, q)).length;
   const open = shelf.open === undefined ? JOBS.find(q => !isPaid(p, q))?.id : shelf.open;
@@ -28,6 +36,7 @@ export function jobBoard(book: Logbook, shelf: JobShelf, body: HTMLElement, redr
       el("b", { class: "job-pay" }, paid ? "✓ Paid" : number(q.pay) + " pts"),
       el("progress", { max: q.target, value: have, "aria-label": q.title }), el("small", { class: "job-count" }, q.unit && have ? `Best ${have}${unit} of ${q.target}${unit}` : `${have} of ${q.target}${unit}`),
       q.id === "birds" && (on || have) ? strip(p, shelf.player, q.target) : null,
+      q.id === "legends" && (on || have) ? legendStrip(p, shelf.player) : null,
       on ? el("span", { class: "job-hint" }, paid ? `Done. ${number(q.pay)} points went to your wallet.` : q.hint) : null);
   };
   body.append(el("div", { class: "book-heading" }, el("h2", {}, "Cabin jobs"), el("div", { class: "choices" }, ...riders), el("strong", { class: "wallet" }, icon("points"), number(p.balance) + " pts")),

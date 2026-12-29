@@ -9,17 +9,22 @@ import { clamp, damp, lerp, wrapAngle } from "./util";
 import type { Mover } from "./wildlife";
 import { edge, height, type World } from "./world";
 
-type Who = "yeti" | "bigfoot";
+export const LEGENDS = { yeti: "Yeti", bigfoot: "Bigfoot" } as const;
+export type Who = keyof typeof LEGENDS;
+export const WHO = Object.keys(LEGENDS) as Who[];
+/** Where one stands right now. `y` is the middle of its body and `r` how far that reaches. */
+export interface Standing { who: Who; x: number; y: number; z: number; r: number }
 interface Path { x: number; z: number; dx: number; dz: number; from: number; stop: number; end: number }
 type State =
   | { kind: "idle"; wait: number }
-  | { kind: "active"; who: Who; path: Path; age: number; human: number; at: { x: number; z: number }; x: number; z: number; yaw: number; gaze: number; beat: number; seen: Set<number> };
-export interface Sighting { human: number; text: string }
+  | { kind: "active"; who: Who; path: Path; stand: number; age: number; human: number; at: { x: number; z: number }; x: number; z: number; yaw: number; gaze: number; beat: number; seen: Set<number> };
+export interface Sighting { human: number; who: Who; text: string }
 
 const HABITS: Record<Who, { text: string; color: string; cross: number; stand: number; leave: number; beats: [number, number] }> = {
   yeti: { text: "A Yeti! Look at the size of those feet!", color: "#00a8ff", cross: 2.6, stand: 2.6, leave: 2, beats: [4, 3] },
   bigfoot: { text: "Bigfoot! Nobody will ever believe you.", color: "#a24dff", cross: 2.8, stand: 2.4, leave: 2.2, beats: [8, 9] },
 };
+const FIRST = [100, 225] as const, LATER = [450, 900] as const, LINGER = 24;
 const MIN_SPEED = 2, SIGHT_RADIUS = 170;
 const moving = (m: Mover) => Math.hypot(m.vx, m.vz) > MIN_SPEED;
 
@@ -55,23 +60,32 @@ function bigfoot() {
 export class Legends {
   readonly group = new THREE.Group(); state: State = { kind: "idle", wait: 0 }; private models: Record<Who, Model> = { yeti: yeti(), bigfoot: bigfoot() };
   constructor(private world: World, private fx: Pick<Fx, "puff">, private solids: () => readonly Circle[], public random: () => number = Math.random) { this.group.add(this.models.yeti.root, this.models.bigfoot.root); this.reset(); }
-  reset() { this.rest(20, 45); }
+  reset() { this.rest(...FIRST); }
+  target(): Standing | null { const e = this.state; return e.kind === "active" ? { who: e.who, x: e.x, y: this.models[e.who].root.position.y + 3.4, z: e.z, r: 2 } : null; }
   dots() { const e = this.state; return e.kind === "active" ? [{ x: e.x, z: e.z, color: HABITS[e.who].color, r: 7, encounter: true }] : []; }
-  update(dt: number, humans: readonly Mover[]): Sighting[] {
+  /** `linger` is for a ride in which the riders can stop and take a picture. */
+  update(dt: number, humans: readonly Mover[], linger = false): Sighting[] {
     const e = this.state;
     if (e.kind === "idle") {
       if (!humans.some(moving) || (e.wait -= dt) > 0) return [];
       const riders = humans.filter(moving);
-      const m = riders[Math.floor(this.random() * riders.length)], who: Who = this.random() < 0.5 ? "yeti" : "bigfoot", path = this.findCrossing(m, HABITS[who].cross);
-      if (!path) { e.wait = 2; return []; }
-      const x = path.x + path.dx * path.from, z = path.z + path.dz * path.from; this.state = { kind: "active", who, path, age: 0, human: m.human, at: { x: m.x, z: m.z }, x, z, yaw: Math.atan2(path.dx, -path.dz), gaze: 0, beat: 0, seen: new Set() };
-      this.burst(x, z, 14); this.pose(this.state, 0); this.models[who].root.visible = true; return [];
+      const m = riders[Math.floor(this.random() * riders.length)], who: Who = this.random() < 0.5 ? "yeti" : "bigfoot";
+      if (!this.summon(who, m, linger)) e.wait = 2;
+      return [];
     }
-    const { cross, stand, leave, text } = HABITS[e.who]; e.age += dt; if (e.age >= cross + stand + leave) { this.burst(e.x, e.z, 14); this.rest(90, 180); return []; }
+    const { cross, leave, text } = HABITS[e.who]; e.age += dt; if (e.age >= cross + e.stand + leave) { this.burst(e.x, e.z, 14); this.rest(...LATER); return []; }
     const m = humans.find(m => m.human === e.human); if (m) { e.at.x = m.x; e.at.z = m.z; } this.pose(e, dt);
-    return humans.filter(m => !e.seen.has(m.human) && Math.hypot(m.x - e.x, m.z - e.z) < SIGHT_RADIUS).map(m => { e.seen.add(m.human); return { human: m.human, text }; });
+    return humans.filter(m => !e.seen.has(m.human) && Math.hypot(m.x - e.x, m.z - e.z) < SIGHT_RADIUS).map(m => { e.seen.add(m.human); return { human: m.human, who: e.who, text }; });
   }
-  private rest(min: number, max: number) { for (const m of Object.values(this.models)) m.root.visible = false; this.state = { kind: "idle", wait: lerp(min, max, this.random()) }; }
+  /** Has one cross ahead of this rider now. False when there is no clear ground for it. */
+  summon(who: Who, m: Mover, linger = true) {
+    const path = this.findCrossing(m, HABITS[who].cross); if (!path) return false;
+    this.hide(); const x = path.x + path.dx * path.from, z = path.z + path.dz * path.from;
+    this.state = { kind: "active", who, path, stand: linger ? LINGER : HABITS[who].stand, age: 0, human: m.human, at: { x: m.x, z: m.z }, x, z, yaw: Math.atan2(path.dx, -path.dz), gaze: 0, beat: 0, seen: new Set() };
+    this.burst(x, z, 14); this.pose(this.state, 0); this.models[who].root.visible = true; return true;
+  }
+  private hide() { for (const m of Object.values(this.models)) m.root.visible = false; }
+  private rest(min: number, max: number) { this.hide(); this.state = { kind: "idle", wait: lerp(min, max, this.random()) }; }
   private findCrossing(m: Mover, cross: number): Path | null {
     const t = this.world.track, v = Math.hypot(m.vx, m.vz), i = nearest(t, m.x, m.z), along = (t.tx[i] * m.vx + t.tz[i] * m.vz) / v, way = Math.sign(along), trail = Math.abs(along) > 0.5 && Math.hypot(t.x[i] - m.x, t.z[i] - m.z) < t.half[i] + 12, first = this.random() < 0.5 ? 1 : -1;
     for (const more of [0, 25, 50]) {
@@ -99,7 +113,7 @@ export class Legends {
   }
   private burst(x: number, z: number, n: number) { const y = height(this.world, x, z); for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, v = 4 + (k % 3) * 2; this.fx.puff(x + Math.cos(a), y + 0.6 + (k % 4), z + Math.sin(a), Math.cos(a) * v, 2 + (k % 3), Math.sin(a) * v, 2.6, 1); } }
   private pose(e: State & { kind: "active" }, dt: number) {
-    const { cross, stand, leave, beats } = HABITS[e.who], { root, head, arms, legs } = this.models[e.who], p = e.path, away = clamp((e.age - cross - stand) / leave, 0, 1), over = Math.min(e.age / cross, 1), still = over === 1 && away === 0, was = Math.floor(e.beat);
+    const { cross, leave, beats } = HABITS[e.who], { stand } = e, { root, head, arms, legs } = this.models[e.who], p = e.path, away = clamp((e.age - cross - stand) / leave, 0, 1), over = Math.min(e.age / cross, 1), still = over === 1 && away === 0, was = Math.floor(e.beat);
     const s = away ? lerp(p.stop, p.end, away) : lerp(p.from, p.stop, over); e.x = p.x + p.dx * s; e.z = p.z + p.dz * s; e.beat = over * beats[0] + away * beats[1];
     const go = Math.atan2(p.dx, -p.dz), you = Math.atan2(e.at.x - e.x, -(e.at.z - e.z)), step = Math.sin(e.beat * Math.PI), hop = Math.abs(step), turn = damp(9, dt); let y = height(this.world, e.x, e.z), lean = 0;
     if (e.who === "yeti") {

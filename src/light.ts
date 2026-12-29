@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { CELL, type World } from "./world";
+import { CELL, girth, type World } from "./world";
 import { clamp } from "./util";
 
 /** The moon stands in the same place at night, so one shadow bake serves both. */
@@ -46,7 +46,7 @@ export function bakeLand(w: World) {
   }
   const T = w.trees;
   for (let t = 0; t < T.n; t++) {
-    const tall = T.size[t] * (T.kind[t] ? 7 : 11), L = tall / rise, r0 = T.size[t] * (T.kind[t] ? 0.9 : 1.9);
+    const tall = T.size[t] * (T.kind[t] ? 7 : 11), L = tall / rise, r0 = girth(T, t) * (T.kind[t] ? 0.9 : 1.9);
     for (let d = 0; d < L; d += CELL) {
       const x = T.x[t] - sx * d, z = T.z[t] - sz * d, r = Math.max(0.9, r0 * (1 - d / L));
       for (let b = -r; b <= r; b += CELL) for (let a = -r; a <= r; a += CELL) { const i = Math.floor((x + a - x0) / CELL), j = Math.floor((z + b - z0) / CELL); if (i >= 0 && j >= 0 && i < cols && j < rows) { const o = (j * cols + i) * 4 + 2; data[o] = Math.min(data[o], T.kind[t] ? 170 : 60); } }

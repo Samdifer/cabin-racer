@@ -11,7 +11,7 @@ import { arch, GLASS, NUDGE } from "./stunts";
 import { gauge, goalFor, newRun, note, PERFECT, rescued, type Run, STRAIGHT } from "./goals";
 import { GOLD_TIME } from "./helmet";
 import { AIR_REACH, crossing, type Item, layStations, newPower, type Pickup, PIN_TIME, PINS, PLACED, type PowerKind, type PowerState, REACH, type Station, touched } from "./power";
-import { edge, FOREST, GROOMED, ground, height, ICE, key, kindAt, onRoof, PAD, ROAD, TRACK, wall, type Surface, type World } from "./world";
+import { girth, edge, FOREST, GROOMED, ground, height, ICE, key, kindAt, onRoof, PAD, ROAD, TRACK, wall, type Surface, type World } from "./world";
 
 export const DT = 1 / 120;
 /** Seconds in the air before a trick can begin. */
@@ -208,7 +208,7 @@ export class Sim {
     if (f.down) { if (c) { this.markRescued(s); s.flight = new Flight(30); return; } Object.assign(s, { flight: null, grounded: true, air: 0, spin: 0, flip: 0, mode: 0, vy: 0, safe: Math.max(s.safe, 1) }); this.emit("land", s, 0.35); }
   }
   /** Somebody went through this tree. It is bricks for a while. */
-  fell(k: number, s: Sled) { const t = this.world.trees; t.gone[k] = this.time + 14; this.emit("smash", s, t.kind[k] ? 0.5 : t.size[k], { x: t.x[k], y: t.y[k], z: t.z[k], tree: k }); }
+  fell(k: number, s: Sled) { const t = this.world.trees; t.gone[k] = this.time + 14; this.emit("smash", s, t.kind[k] ? 0.5 : girth(t, k), { x: t.x[k], y: t.y[k], z: t.z[k], tree: k }); }
   /** Back on the runners, clear of whatever it just hit: past an animal on the trail, or a few metres off a wall. */
   recover(s: Sled, /** Not on the trail, however far off it is. */ here = false) {
     if (this.course) return this.again(s, this.course);
@@ -596,9 +596,9 @@ export class Sim {
       const v = speedOf(s), gold = s.power.gold > 0;
       if (!s.flight?.solid) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.world.grid.get(key(s.x + a * 8, s.z + b * 8)) ?? []) {
         if (T.gone[i] > this.time || s.y > T.y[i] + 8 * T.size[i]) continue;
-        const dx = s.x - T.x[i], dz = s.z - T.z[i], d = Math.hypot(dx, dz), r = 1.15 + T.size[i] * 0.55;
+        const dx = s.x - T.x[i], dz = s.z - T.z[i], d = Math.hypot(dx, dz), wide = girth(T, i), r = 1.15 + wide * 0.55;
         if (d < r) {
-          T.gone[i] = this.time + 14; const big = T.kind[i] === 0 ? T.size[i] : 0.5; if (!s.flight && !gold) { s.vx *= 1 - 0.24 * big; s.vz *= 1 - 0.24 * big; this.hurt(s, v > 30 ? 0.42 * big : 0.12); } this.emit("smash", s, big, { x: T.x[i], y: T.y[i], z: T.z[i], tree: i });
+          T.gone[i] = this.time + 14; const big = T.kind[i] === 0 ? wide : 0.5; if (!s.flight && !gold) { s.vx *= 1 - 0.24 * big; s.vz *= 1 - 0.24 * big; this.hurt(s, v > 30 ? 0.42 * big : 0.12); } this.emit("smash", s, big, { x: T.x[i], y: T.y[i], z: T.z[i], tree: i });
           if (s.damage > 1) this.wreck(s);
         } else if (d < r + 1.6 && v > 42 && s.human >= 0 && s.grounded) s.charge = Math.min(1, s.charge + DT * 0.9);
       }

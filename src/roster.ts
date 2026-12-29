@@ -13,8 +13,12 @@ export const LANES = SITES.map(({ spawn, path, finish }) => [spawn, ...path, fin
 /** Birds this close to Bob's cabin are the first finds, the small flocks closest. All the others keep `AWAY`, out of sight from his yard, and the eagles further still. */
 const YARD = 400, PORCH = 260, AWAY = 660, SHY = 900, BLOCK = 64, STAND = 24;
 
+export const branch = (t: World["trees"], i: number) => (t.kind[i] ? 6.7 : 11.75) * t.size[i];
+export const perchable = (t: World["trees"], i: number) => branch(t, i) - 0.3 > 4.5;
+
 /** The valley in squares of 64 metres: trees in and round each square, and how far it is to the lake, a building and a road. */
-interface Land { at(x: number, z: number): number; thick: Uint16Array; water: Float32Array; house: Float32Array; road: Float32Array; shore: Spot[]; open: Spot[]; trees: Partial<Record<BirdId, number[]>> }
+interface Land { at(x: number, z: number): number; thick: Uint16Array; water: Float32Array; house: Float32Array; road: Float32Array; shore: Spot[]; open: Spot[]; trees: Trees; yardTrees: Trees; field: Spot[]; flockFallback: Trees }
+type Trees = Partial<Record<BirdId, number[]>>;
 /** A tree and its square. `wood` is how many others stand in the 72 metres round it: seven for half of them, over 13 for one in five. */
 interface Stand { size: number; y: number; wood: number; c: number }
 const lands = new WeakMap<World, Land>();
@@ -34,18 +38,20 @@ function land(w: World): Land {
   const fine = Math.ceil((w.cols * w.cell) / STAND), stems = new Uint16Array(fine * Math.ceil((w.rows * w.cell) / STAND)), stem = (i: number) => Math.floor((t.z[i] - w.z0) / STAND) * fine + Math.floor((t.x[i] - w.x0) / STAND);
   for (let i = 0; i < t.n; i++) if (t.size[i] > 0) { inside[at(t.x[i], t.z[i])]++; stems[stem(i)]++; }
   for (let c = 0; c < n; c++) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) thick[c] += inside[c + b * cols + a] ?? 0;
-  const water = far(c => wet[c] > 0), house = far(c => built[c] > 0), road = far(c => paved[c] > 0), trees: Land["trees"] = {};
+  const water = far(c => wet[c] > 0), house = far(c => built[c] > 0), road = far(c => paved[c] > 0), trees: Trees = {}, yardTrees: Trees = {}, flockFallback: Trees = {};
   for (let c = 0; c < n; c++) { const p = mid(c); if (edge(w, p.x, p.z).past > -150) continue; if (wet[c] > 0 && wet[c] < 16 && house[c] > 120) shore.push(p); if (!wet[c] && thick[c] < 14 && water[c] > 120) open.push(p); }
   const homes: Partial<Record<BirdId, (s: Stand) => boolean>> = {
     nest: s => s.size > 1.3 && water[s.c] < 200 && house[s.c] > 450, owl: s => s.size > 1.1 && s.wood > 3 && s.wood < 13 && thick[s.c] > 25, raven: s => s.size > 1.2 && s.y > 150, jay: s => s.wood > 4 && house[s.c] < 260,
     chickadee: s => s.wood > 13, grosbeak: s => s.y > 100 && s.wood > 2 && s.wood < 10, grouse: s => s.y > 200 && s.wood > 7,
   };
+  const put = (to: Trees, id: BirdId, i: number) => { (to[id] ??= []).push(i); }, lives = (id: BirdId, i: number, d: number) => { put(trees, id, i); if (d > 60 && d < (FLOCKS[id][1] > 1 ? PORCH : YARD)) put(yardTrees, id, i); };
   const evergreen = Object.entries(homes) as [BirdId, (s: Stand) => boolean][];
   for (let i = 0; i < t.n; i++) {
-    if (t.size[i] <= 0 || edge(w, t.x[i], t.z[i]).past > -60) continue; const c = at(t.x[i], t.z[i]), o = stem(i); let wood = -1; for (let j = -fine; j <= fine; j += fine) for (let k = -1; k < 2; k++) wood += stems[o + j + k] ?? 0;
-    const s: Stand = { size: t.size[i], y: t.y[i], wood, c }; if (t.kind[i]) { if (wood < 12 && Math.min(water[c], house[c]) < 150) (trees.magpie ??= []).push(i); } else for (const [id, suits] of evergreen) if (suits(s)) (trees[id] ??= []).push(i);
+    if (!perchable(t, i) || edge(w, t.x[i], t.z[i]).past > -60) continue; const c = at(t.x[i], t.z[i]), o = stem(i); let wood = -1; for (let j = -fine; j <= fine; j += fine) for (let k = -1; k < 2; k++) wood += stems[o + j + k] ?? 0;
+    const s: Stand = { size: t.size[i], y: t.y[i], wood, c }, d = Math.hypot(t.x[i], t.z[i]); if (t.kind[i]) { if (wood < 12 && Math.min(water[c], house[c]) < 150) lives("magpie", i, d); } else for (const [id, suits] of evergreen) if (suits(s)) lives(id, i, d);
+    if (d > 60 && d < YARD) { if (t.kind[i]) { if (wood < 12) put(flockFallback, "magpie", i); } else if (wood > 6) put(flockFallback, "chickadee", i); }
   }
-  const made = { at, thick, water, house, road, shore, open, trees }; lands.set(w, made); return made;
+  const made = { at, thick, water, house, road, shore, open, trees, yardTrees, flockFallback, field: open.filter(p => { const d = Math.hypot(p.x, p.z); return d > 60 && d < YARD; }) }; lands.set(w, made); return made;
 }
 
 const apart = (a: Spot, b: Spot) => Math.hypot(a.x - b.x, a.z - b.z), gap = (p: Spot, from: readonly Spot[]) => from.reduce((m, o) => Math.min(m, apart(o, p)), 1e9), clear = (p: Spot, list: readonly Spot[], d: number) => list.every(o => apart(o, p) >= d);
@@ -73,24 +79,24 @@ export interface Circle extends Spot { id: BirdId; r: number; y: number; at: num
 export function flocks(w: World, r: () => number): { perches: Perch[]; circles: Circle[] } {
   const l = land(w), t = w.trees, bob = { x: 0, z: 0 }, tree = (i: number): Spot => ({ x: t.x[i], z: t.z[i] }), self = (p: Spot) => p, perches: Perch[] = [], circles: Circle[] = [], groups: Spot[] = [], used = new Set<number>();
   const soar = (id: BirdId, p: Spot) => { const R = 28 + r() * 16; let top = height(w, p.x, p.z); for (let a = 0; a < 8; a++) top = Math.max(top, height(w, p.x + Math.cos(a * 0.785) * R, p.z + Math.sin(a * 0.785) * R)); circles.push({ ...p, id, r: R, y: top + 30 + r() * 14, at: r() * 6, dir: r() < 0.5 ? -1 : 1 }); groups.push(p); };
-  const mates = (id: BirdId, i: number) => { const p = tree(i), n = FLOCKS[id][1]; if (n === 1) return used.has(i) ? [] : [i]; const all = around(w, p.x, p.z, 30).filter(k => !used.has(k) && t.size[k] > 0 && !!t.kind[k] === (id === "magpie") && edge(w, t.x[k], t.z[k]).past < -30).sort((a, b) => apart(tree(a), p) - apart(tree(b), p)); return all.length < n || all[0] !== i ? [] : all.slice(0, n); };
+  const mates = (id: BirdId, i: number) => { const p = tree(i), n = FLOCKS[id][1]; if (n === 1) return used.has(i) ? [] : [i]; const all = around(w, p.x, p.z, 30).filter(k => !used.has(k) && perchable(t, k) && !!t.kind[k] === (id === "magpie") && edge(w, t.x[k], t.z[k]).past < -30).sort((a, b) => apart(tree(a), p) - apart(tree(b), p)); return all.length < n || all[0] !== i ? [] : all.slice(0, n); };
   const settle = (id: BirdId, i: number) => { for (const k of mates(id, i)) { used.add(k); perches.push({ id, tree: k }); } groups.push(tree(i)); };
   for (const p of fill(FLOCKS.eagle[0], 1200, l.shore, self, q => apart(q, bob) > SHY, r)) soar("eagle", p);
   for (const i of fill(FLOCKS.nest[0], 1500, l.trees.nest ?? [], tree, k => apart(tree(k), bob) > SHY && clear(tree(k), groups, 200), r)) settle("nest", i);
   // The first finds by the cabin: an owl, a hawk, and two of the three small flocks. That makes seven to nine birds.
   const skip = (["jay", "magpie", "chickadee"] as const)[Math.floor(r() * 3)];
   for (const id of ["hawk", "owl", "jay", "magpie", "chickadee", "raven", "grosbeak", "grouse"] as const) {
-    const [count, each] = FLOCKS[id], early = (["hawk", "owl", "jay", "magpie", "chickadee"] as BirdId[]).includes(id) && id !== skip, own: Spot[] = [];
-    const add = <T>(pool: readonly T[], spot: (t: T) => Spot, lives: (t: T) => boolean, take: (t: T) => void) => {
-      const n = own.length, fits = (near: boolean, room: number, way: boolean) => (t: T) => { const p = spot(t), d = apart(p, bob), q = l.road[l.at(p.x, p.z)]; return (near ? d > 60 && d < (each > 1 ? PORCH : YARD) : d > AWAY) && (!way || near || (n % 2 ? q > 300 : q < 130)) && clear(p, groups, room) && clear(p, own, near ? 0 : room * 3) && lives(t); };
-      for (const near of early && !n ? [true, false] : [false]) {
-        let t: T | null = null; for (const [room, way] of [[180, true], [180, false], [90, false], [40, false]] as const) { t = choose(pool, spot, fits(near, room, way), own, r); if (t !== null) break; }
-        t ??= farthest(pool, spot, fits(near, 0, false), groups); if (t !== null) { own.push(spot(t)); take(t); return true; }
+    const [count] = FLOCKS[id], early = (["hawk", "owl", "jay", "magpie", "chickadee"] as BirdId[]).includes(id) && id !== skip, own: Spot[] = [];
+    const add = <T>(pool: readonly T[], close: readonly (readonly T[])[], spot: (t: T) => Spot, lives: (t: T) => boolean, take: (t: T) => void) => {
+      const n = own.length, fits = (near: boolean, room: number, way: boolean) => (t: T) => { const p = spot(t), d = apart(p, bob), q = l.road[l.at(p.x, p.z)]; return (near || d > AWAY) && (!way || near || (n % 2 ? q > 300 : q < 130)) && clear(p, groups, room) && clear(p, own, near ? 0 : room * 3) && lives(t); };
+      for (const from of early && !n ? [...close, pool] : [pool]) {
+        const near = from !== pool; let t: T | null = null; for (const [room, way] of [[180, true], [180, false], [90, false], [40, false]] as const) { t = choose(from, spot, fits(near, room, way), own, r); if (t !== null) break; }
+        t ??= farthest(from, spot, fits(near, 0, false), groups); if (t !== null) { own.push(spot(t)); take(t); return true; }
       }
       return false;
     };
     // Once a kind has no place left at any distance, the next group of it has none either.
-    let more = true; while (more && own.length < count) more = id === "hawk" ? add(l.open, self, () => true, p => soar(id, p)) : add(l.trees[id] ?? [], tree, k => mates(id, k).length > 0, k => settle(id, k));
+    let more = true; while (more && own.length < count) more = id === "hawk" ? add(l.open, [l.field], self, () => true, p => soar(id, p)) : add(l.trees[id] ?? [], [l.yardTrees[id] ?? [], l.flockFallback[id] ?? []], tree, k => mates(id, k).length > 0, k => settle(id, k));
   }
   return { perches, circles };
 }

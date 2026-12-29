@@ -7,6 +7,7 @@ import { BREEDS, HORSE_NAMES } from "./herds";
 import { breedCount, buy, DRINK, equip, FAST, type Logbook } from "./logbook";
 import { localRoutes, routeName, currentNormalRoute } from "./laps";
 import type { Portrait } from "./portraits";
+import { cooking, eat, GAME, type Harvest, pantry, SNACK, SPECIES, type Species } from "./pantry";
 import { HATS, OUTFITS } from "./rider";
 import { el, fastRace, riderName, type Map2, type Settings } from "./ui";
 import { clock } from "./util";
@@ -49,21 +50,35 @@ export const emptyBoard = (title: string, text: string) => el("div", { class: "e
 export const scoring = () => el("div",{class:"rule-grid"},
   ...[["Checkpoint or ring","+100"],["Sled or flight trick","+250 × combo"],["Snowball hit","+250"],["Takedown","+500"],["Snowball received","−100"],["Crash","−250"],["Rescue","−150"]].map(([what,n]) =>
     el("div",{},what,el("b",{class:n.startsWith("−")?"minus":""},n))));
-export interface Loadout { balls: number; logs: number; tree: boolean; skis: boolean; changeSkis?: () => void; drink: number; sip?: () => void; wait?: string }
-interface Item { kind: Gear; name: string; status: string; hint: string; quantity?: number; action?: string; use?: () => void; locked?: boolean }
+export interface Loadout { balls: number; logs: number; tree: boolean; skis: boolean; changeSkis?: () => void; drink: number; sip?: () => void; wait?: string; rifleOut?: boolean; mountsOn?: boolean; /** Only while this rider may change it now. */ toggleRifle?: () => void; toggleMounts?: () => void; /** This rider's running boost, live. In Free Ride only. */ meal?: { seconds: number } }
+const GROUNDS = "Open Map → Hunt in Whole Valley Realistic";
+function hunting(hunt?: Harvest): Pick<Item, "name" | "status" | "hint" | "badge"> {
+  if (!hunt) return { name: "Hunting tag", status: "No tag", hint: "Get one tag at the Steamboat Lake State Park visitor center in Free Ride. " + GROUNDS + " to plan the trip." };
+  const { name, portions } = GAME[hunt.species];
+  switch (hunt.step) {
+    case "tag": return { name: name + " tag", status: "One tag", badge: "Tag", hint: GROUNDS + " to find the right ground. Until the harvest you can swap or return the tag at the visitor center." };
+    case "down": return { name, status: "Down", badge: "Down", hint: "Walk up to it and use Field dress. Lost the place? " + GROUNDS + "." };
+    case "dressed": return { name, status: "Field dressed", badge: "Dressed", hint: "Go to your own parked sled and use Load." };
+    case "loaded": return { name, status: "On your sled", badge: "Loaded", hint: "Take it to the butcher in Hahns Peak Village for " + portions + " portions." };
+  }
+}
+interface Item { kind: Gear; name: string; status: string; hint: string; quantity?: number; badge?: string; action?: string; use?: () => void; locked?: boolean }
 
 export interface Bag { book: Logbook; set: Settings; photo: Portrait; carried: (i: number) => Loadout | null; online?: Online | null }
 export interface Shelf { player: number; selection: Gear; idPrefix: string; viewOnly?: boolean }
 export const cupStatus = (left: number) => "2x speed · " + left + " s left";
-/** Changes when the inventory has to be drawn again. The seconds of a drink are not in it. */
+/** Changes when the inventory has to be drawn again. The seconds of a drink or a meal are not in it. */
 export function stock({ book, carried }: Bag, player: number) {
   const load = carried(player);
-  return JSON.stringify([book.packs[player], load && { ...load, changeSkis: !!load.changeSkis, sip: !!load.sip, drink: load.drink > 0 }]);
+  return JSON.stringify([book.packs[player], load && { ...load, changeSkis: !!load.changeSkis, sip: !!load.sip, meal: load.meal && load.meal.seconds > 0, toggleRifle: !!load.toggleRifle, toggleMounts: !!load.toggleMounts, drink: load.drink > 0 }]);
 }
 export function inventory({ book, set, photo, carried, online }: Bag, shelf: Shelf, body: HTMLElement, redraw: (id: string) => void, riders: HTMLElement[] = []) {
   const { player, idPrefix, viewOnly } = shelf;
   const p = book.packs[player], rider = set.riders[player], load = carried(player), owned = p.owned ?? p.rod;
   const who = riderName(rider, player), change = !viewOnly && load?.changeSkis ? () => carried(player)?.changeSkis?.() : undefined;
+  const live = () => !viewOnly && player < set.players ? carried(player) : null;
+  const toggle = (owned: "rifle" | "mounts", act: "toggleRifle" | "toggleMounts") =>
+    live()?.[act] ? () => { if (book.packs[player][owned]) live()?.[act]?.(); } : undefined;
   const wear: Item[] = [
     { kind: "helmet", name: HATS[rider.look.hat], status: "Head", hint: "Change headwear in the rider builder on the main menu." },
     { kind: "jacket", name: OUTFITS[rider.look.outfit], status: "Body", hint: "Customize this outfit in the rider builder." },
@@ -71,10 +86,12 @@ export function inventory({ book, set, photo, carried, online }: Bag, shelf: She
     { kind: rodArt[p.rod], name: RODS[p.rod].name, status: "Fishing", hint: "Cast at an ice hole. Hook at the bite, then hold and release to follow the fish." },
   ];
   const pack: Item[] = [
-    { kind: "binoculars", name: "Binoculars", status: "Optics", hint: "On foot, press Look and turn toward a bird or a wild horse. Use Mark to put it in your guide." },
+    { kind: "binoculars", name: "Binoculars", status: "Optics", hint: "Pack your rifle away. On foot, press Look to mark birds or wild horses, or photograph the Yeti and Bigfoot for Cabin jobs." },
     { kind: "saw", name: "Hand saw", status: "Tool", hint: "Get close to a tree on foot. Press Use six times to cut it down. Ask Santa first for a Christmas tree." },
-    { kind: "flashlight", name: "Flashlight", status: p.light ? "On" : "Off", hint: "Light the way on foot. Turn to aim the beam.", action: p.light ? "Turn off" : "Turn on", use: viewOnly ? undefined : () => { p.light = !p.light; book.save(); } },
+    { kind: "flashlight", name: "Flashlight", status: p.light ? "On" : "Off", badge: p.light ? "On" : undefined, hint: "Light the way on foot. Turn to aim the beam.", action: p.light ? "Turn off" : "Turn on", use: viewOnly ? undefined : () => { p.light = !p.light; book.save(); } },
   ];
+  if (p.rifle) pack.push({ kind:"rifle", name:"Rifle", status:load?.rifleOut ? "In hand" : "Packed", badge:load?.rifleOut ? "Out" : undefined, hint:"Take it out in Free Ride. It comes up on foot in open snow. Pack it away to use binoculars.", action:load?.rifleOut ? "Pack away" : "Take out", use:toggle("rifle","toggleRifle") });
+  if (p.mounts) pack.push({ kind:"mounts", name:"Vehicle weapons", status:load?.mountsOn ? "On" : "Off", badge:load?.mountsOn ? "On" : undefined, hint:"Fire practice shots from your own sled on the snow or in flight. Other riders and wildlife are safe.", action:load?.mountsOn ? "Turn off" : "Turn on", use:toggle("mounts","toggleMounts") });
   if (!load?.skis) pack.push({ kind:"skis", name:"Skis", status:"Snow gear", hint:"Use Throw on foot in open snow to change into skis.", action:"Put on skis", use:change });
   const left = Math.ceil(load?.drink ?? 0);
   if (p.cocoa || left) pack.push({ kind:"cocoa", name:"Hot chocolate", status:left ? cupStatus(left) : "One cup", quantity:p.cocoa ? 1 : undefined, action:"Drink", use:p.cocoa && !left && !viewOnly && load?.sip ? () => carried(player)?.sip?.() : undefined, locked:p.cocoa,
@@ -85,7 +102,31 @@ export function inventory({ book, set, photo, carried, online }: Bag, shelf: She
     if (load.logs) pack.push({ kind:"logs", name:"Logs", status:"On this ride", quantity:load.logs, hint:"Timber you cut on this outing." });
     if (load.tree) pack.push({ kind:"tree", name:"Christmas tree", status:"On this ride", hint:"Bring the tree home to Bob and Dody." });
   }
-  const all = [...wear,...pack], item = all.find(i => i.kind === shelf.selection) ?? pack[0];
+  const { hunt, meat, snacks, xp } = pantry({ ...p }), { level, next } = cooking(xp), full = !!load?.meal && load.meal.seconds > 0;
+  const meal = (s: Species | "snack", seconds: number): Pick<Item, "hint" | "action" | "use" | "locked"> => ({
+    action: "Eat", locked: true,
+    hint: full ? "One meal at a time. Wait until the running boost ends." : "Eat it in Free Ride to run faster on foot for " + seconds + " seconds.",
+    use: !full && live()?.meal && (s === "snack" ? snacks : meat[s].cooked) ? () => {
+      const now = live()?.meal, pack = book.packs[player];
+      if (!now || !eat(pack, s, now)) return;
+      book.save();
+      if (s !== "snack" && !pantry(pack).meat[s].cooked) shelf.selection = "cooking";
+    } : undefined,
+  });
+  const food: Item[] = [
+    { kind: "hunt", ...hunting(hunt) },
+    { kind: "cooking", name: "Cooking", status: "Level " + level, badge: "Lv " + level, hint: number(xp) + " XP. " + (next === null ? "This is the top level." : "Level " + (level + 1) + " starts at " + number(next) + " XP.") + " Cook raw meat on a range, such as the one at Bob's. Higher levels burn less." },
+    { kind: "snack", name: "Snacks", status: full ? "Boost running" : snacks + " of " + SNACK.most, quantity: snacks, ...meal("snack", SNACK.seconds) },
+    ...SPECIES.flatMap((s): Item[] => {
+      const { name, dish, seconds, xp: gain } = GAME[s], { raw, cooked, burnt } = meat[s], animal = name.toLowerCase();
+      return [
+        ...(raw ? [{ kind: `raw-${s}` as const, name: "Raw " + animal, status: "Raw meat", quantity: raw, hint: "Cook it on a range, such as the one at Bob's, for " + dish + " and " + gain + " XP a portion." }] : []),
+        ...(cooked ? [{ kind: `cooked-${s}` as const, name: dish, status: full ? "Boost running" : "Meal", quantity: cooked, ...meal(s, seconds) }] : []),
+        ...(burnt ? [{ kind: `burnt-${s}` as const, name: "Burnt " + animal, status: "Burnt", quantity: burnt, hint: "Too burnt to eat. Higher cooking levels burn less." }] : []),
+      ];
+    }),
+  ];
+  const all = [...wear,...pack,...food], item = all.find(i => i.kind === shelf.selection) ?? pack[0];
   shelf.selection = item.kind;
   const picture = (key: Gear) => {
     if (key !== "helmet" && key !== "jacket") return icon(key);
@@ -94,7 +135,7 @@ export function inventory({ book, set, photo, carried, online }: Bag, shelf: She
   const slot = (a: Item) => {
     const id = idPrefix + "gear-" + a.kind;
     return el("button", { class:"slot", id, "aria-pressed": String(a === item), click: () => { shelf.selection = a.kind; redraw(id); } },
-      picture(a.kind), el("span", {}, a.name), a.quantity !== undefined ? el("b", {}, "×" + a.quantity) : a.kind === "flashlight" && p.light ? el("b", {}, "On") : null);
+      picture(a.kind), el("span", {}, a.name), a.quantity !== undefined ? el("b", {}, "×" + a.quantity) : a.badge ? el("b", {}, a.badge) : null);
   };
   const selected = el("div", {class:"item-detail"}, picture(item.kind), el("div", {}, el("div", { class: "book-label", id: idPrefix + "item-status" }, item.status), el("h3", {}, item.name), el("p", {}, item.hint)),
     item.use || item.locked ? el("button", { class:"book-action", id: idPrefix + "use-item", disabled: !item.use, click: () => { item.use?.(); redraw(idPrefix + "gear-" + shelf.selection); } }, item.action!) : null);
@@ -102,7 +143,10 @@ export function inventory({ book, set, photo, carried, online }: Bag, shelf: She
     el("strong", {class:"wallet"},icon("points"), number(p.balance) + " pts")),
     el("div", {class:"bag-layout"},
       el("div", {class:"outfit"}, heading("Equipped",who), el("div",{class:"paper-doll"}, photo(who,rider.look), ...wear.map(slot))),
-      el("div", {class:"backpack"}, heading("Backpack", pack.length + " items"), el("div", {class:"slots"}, ...pack.map(slot)), selected)),
+      el("div", {class:"backpack"}, heading("Backpack", pack.length + " items"), el("div", {class:"slots"}, ...pack.map(slot)),
+        heading("Hunt and food", "Cooking level " + level), el("div", {class:"slots"}, ...food.map(slot)), selected,
+        viewOnly || p.rifle ? null : el("p", {id:idPrefix + "find-rifle"}, "Find the rifle upstairs inside Bob's cabin in Free Ride."),
+        viewOnly || p.mounts ? null : el("p", {id:idPrefix + "find-mounts"}, "Unlock sled weapons at the garage workbench below Bob's cabin."))),
     heading("Rod shop", (owned+1) + " of " + RODS.length + " owned"));
   const rods = RODS.map((rod,i) => {
     const using = p.rod === i, have = i <= owned, canBuy = p.balance >= rod.cost;

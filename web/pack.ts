@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { HOT, scoreOf, TRACKS } from "../src/audio";
 import { bundle, bytes, data, fill, PARTS, previews, recordings, root, shell } from "../tools/pack";
-import type { PackedClip as Clip } from "../src/load";
+import { hostPart, type PackedClip as Clip } from "../src/load";
 import type { Boot } from "./boot";
 import { type Asset, type Manifest, TAG } from "./server";
 
@@ -45,10 +45,8 @@ const music = Object.fromEntries(score.filter(id => !first.has(id)).map((id): [s
 const toms = pack("tom", voices, id => id.startsWith("tom.")), cast = pack("cast", voices, id => !id.startsWith("tom."));
 const addressOf = (clips: Record<string, Clip>) => Object.values(clips)[0][0];
 for (const { id } of radio) add(`${id}.m4a`, await bytes(`radio/${id}.m4a`), "audio/mp4", { url: `/radio/${id}.m4a` });
-const parts = (await Promise.all(PARTS.map(async ([id, f]) => [id, await bytes(f)] as const))).map(([id, body]) => {
-  const { url, bytes: size } = sized(add(`${id}.bin`, body, "application/octet-stream"));
-  return `<script type="text/plain" id="${id}" data-url="${url}" data-bytes="${size}"></script>`;
-}).join("");
+const parts = (await Promise.all(PARTS.map(async ([id, f]) => [id, await bytes(f)] as const)))
+  .map(([id, body]) => hostPart(id, body, slice => sized(add(`${id}.bin`, slice, "application/octet-stream")))).join("");
 
 const game = add("game.js", Buffer.from(await bundle("src/main.ts", true)), "text/javascript; charset=utf-8");
 const boot: Boot = { files: [game, poster, tom, ...pictures.sort(), addressOf(menu)].map(sized), pictureVars: { "--album": poster, "--tom": tom }, game };

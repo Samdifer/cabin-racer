@@ -25,9 +25,15 @@ const DUEL: readonly Keys[] = [
   { ...KEYS[0], aimUp: ["KeyT"], aimDown: ["KeyG"], aimLeft: ["KeyF"], aimRight: ["KeyH"] },
   { ...KEYS[1], airBrake: ["KeyN"], boost: ["ShiftRight", "Semicolon"], aimUp: ["KeyI"], aimDown: ["KeyK"], aimLeft: ["KeyJ"], aimRight: ["KeyL"] },
 ];
-const GRIPPED: readonly string[] = DUEL.flatMap(k => [k.fire, k.missile, k.look, k.aimUp, k.aimDown, k.aimLeft, k.aimRight].flatMap(c => c ?? []));
+/** The weapon in use this frame: the rifle counts on foot only, the guns and missiles on a sled or in the air only. */
+export type Weapon = "rifle" | "mounts";
+const RIFLE: readonly Keys[] = [
+  { ...KEYS[0], aimUp: ["KeyY"], aimDown: ["KeyB"], aimLeft: ["KeyT"], aimRight: ["KeyU"] },
+  { ...KEYS[1], boost: ["ShiftRight", "Semicolon"], toss: ["BracketLeft"], aimUp: ["KeyI"], aimDown: ["KeyK"], aimLeft: ["KeyJ"], aimRight: ["KeyL"] },
+];
+const GRIPPED: readonly string[] = [...DUEL, ...RIFLE].flatMap(k => [k.fire, k.missile, k.look, k.aimUp, k.aimDown, k.aimLeft, k.aimRight].flatMap(c => c ?? []));
 /** One row per action: left keys, right keys, PS5 controller, touchscreen. What stands in [brackets] is drawn as the button itself; [L] and [R] on the controller are its sticks. */
-export const HELP: [string, string, string, string, string][] = [["Go, brake, steer", "[W] [S] [A] [D]", "[↑] [↓] [←] [→]", "[R2] [L2] [L] left stick", "Go, Brake, left thumb"], ["Boost", "[Left Shift] or [C]", "[Right Shift] or [L]", "[Cross]", "Boost"], ["Wheelie on a moving snowmobile", "[Left Shift] or [C] three times", "[Right Shift] or [L] three times", "[Cross] three times", "Tap Boost three times"], ["Drift, tricks in the air", "[Space]", "[Enter] or [/]", "[Circle] or [R1]", "Drift"], ["Take off or land in free ride", "[Space] three times", "[Enter] three times", "[Circle] three times", "Tap Drift three times to fly, Trick three times to land"], ["Flying: up, down, turn", "[S] [W] [A] [D]", "[↓] [↑] [←] [→]", "[L] back, forward, sideways", "Left thumb back, forward, sideways"], ["Flying: engine, brake, boost", "[X], [Z], [Left Shift]", "[J], [H], [Right Shift]", "[R2], [L2], [Cross]", "Power, Brake, Boost"], ["Flying: barrel roll, loop", "[Space] with [A] or [D], [W] or [S]", "[Enter] with [←] or [→], [↑] or [↓]", "[Circle] with [L] sideways, up or down", "Trick with left thumb"], ["Throw a snowball", "[F]", "[K]", "[Square] or [L1]", "Throw"], ["On foot: walk", "[W] [S] [A] [D]", "[↑] [↓] [←] [→]", "[L] left stick", "Go, Back, left thumb"], ["On foot: jump", "[Space]", "[Enter] or [/]", "[Cross]", "Jump"], ["On foot: run, tuck on skis", "[Left Shift] or [C]", "[Right Shift] or [L]", "[Circle]", "Run"], ["On foot: skis on or off", "[F]", "[K]", "[Square] or [L1]", "Skis"], ["Look around, on foot also where you walk", "–", "–", "[R] right stick", "–"], ["Look back, throw behind", "[Q]", "[Comma (,)]", "[R3], press the stick", "–"], ["On foot: binoculars", "[Q]", "[Comma (,)]", "Hold [L2], or [R3]", "Look"], ["Get off, ride, talk, saw, dig", "[E]", "[Period (.)]", "[Triangle]", "Yellow button"], ["Call Tom Collins for a tow, or for your sled", "[R]", "[Backspace]", "[R1] + [R2], standing still", "Yellow button"], ["The whole map", "[M]", "[Quote (')]", "[Touchpad] or [View]", "Tap Map, then Close"], ["Pause", "[Esc]", "[Esc]", "[Options]", "Pause"]];
+export const HELP: [string, string, string, string, string][] = [["Go, brake, steer", "[W] [S] [A] [D]", "[↑] [↓] [←] [→]", "[R2] [L2] [L] left stick", "Go, Brake, left thumb"], ["Boost", "[Left Shift] or [C]", "[Right Shift] or [L]", "[Cross]", "Boost"], ["Wheelie on a moving snowmobile", "[Left Shift] or [C] three times", "[Right Shift] or [L] three times", "[Cross] three times", "Tap Boost three times"], ["Drift, tricks in the air", "[Space]", "[Enter] or [/]", "[Circle] or [R1]", "Drift"], ["Take off or land in free ride", "[Space] three times", "[Enter] three times", "[Circle] three times", "Tap Drift three times to fly, Trick three times to land"], ["Flying: up, down, turn", "[S] [W] [A] [D]", "[↓] [↑] [←] [→]", "[L] back, forward, sideways", "Left thumb back, forward, sideways"], ["Flying: engine, brake, boost", "[X], [Z], [Left Shift]", "[J], [H], [Right Shift]", "[R2], [L2], [Cross]", "Power, Brake, Boost"], ["Flying: barrel roll, loop", "[Space] with [A] or [D], [W] or [S]", "[Enter] with [←] or [→], [↑] or [↓]", "[Circle] with [L] sideways, up or down", "Trick with left thumb"], ["Throw a snowball", "[F]", "[K]", "[Square] or [L1]", "Throw"], ["On foot: walk", "[W] [S] [A] [D]", "[↑] [↓] [←] [→]", "[L] left stick", "Go, Back, left thumb"], ["On foot: jump", "[Space]", "[Enter] or [/]", "[Cross]", "Jump"], ["On foot: run, tuck on skis", "[Left Shift] or [C]", "[Right Shift] or [L]", "[Circle]", "Run"], ["On foot: skis on or off", "[F]", "[K]", "[Square] or [L1]", "Skis"], ["Rifle on foot: fire", "[V]", "[O]", "[R2] or [R1]", "Fire"], ["Rifle on foot: scope", "Hold [Q]", "Hold [Comma (,)]", "Hold [L2]", "Tap Scope"], ["Rifle on foot: aim", "[Y] [B] [T] [U]", "[I] [K] [J] [L]", "[R] right stick", "Left thumb"], ["Rifle on foot: skis on or off", "[F]", "[Left bracket]", "[L1]", "–"], ["Rifle on foot: call your sled", "[R]", "[Backspace]", "[Square]", "Call sled"], ["Armed sled, also flying: guns", "[V]", "[O]", "[R1]", "Guns"], ["Armed sled, also flying: missile", "[G]", "[P]", "[L1]", "Missile"], ["Armed sled: call for a tow", "[R]", "[Backspace]", "Hold [Square], standing still", "Yellow button"], ["Look around, on foot also where you walk", "–", "–", "[R] right stick", "–"], ["Look back, throw behind", "[Q]", "[Comma (,)]", "[R3], press the stick", "–"], ["On foot: binoculars", "[Q]", "[Comma (,)]", "Hold [L2], or [R3]", "Look"], ["Get off, ride, talk, saw, dig", "[E]", "[Period (.)]", "[Triangle]", "Yellow button"], ["Call Tom Collins for a tow, or for your sled", "[R]", "[Backspace]", "[R1] + [R2], standing still", "Yellow button"], ["The whole map", "[M]", "[Quote (')]", "[Touchpad], [PS] or [Create] on PS5, [View] on Xbox", "Tap Map, then Close"], ["Pause", "[Esc]", "[Esc]", "[Options]", "Pause"]];
 export const FIGHT: typeof HELP = [
   ["On foot: fire the rifle", "[V]", "[O]", "[R2], also [R1]", ""],
   ["On foot: scope, hold", "[Q]", "[Comma (,)]", "[L2]", ""],
@@ -51,7 +57,7 @@ export function round(x: number, y: number, curve: number): [number, number] { c
 const WEAPONS: readonly string[] = KEYS.flatMap(k => [...k.fire, ...k.missile]);
 export const xbox = (p?: Gamepad) => !!p && /xbox|xinput|045e/i.test(p.id);
 const halves = (sets: readonly Keys[]) => new Map(sets.flatMap((k, i) => Object.values(k).flat().map((c): [string, number] => [c, i])));
-const HALF = halves(KEYS), DUEL_HALF = halves(DUEL);
+const HALF = new Map([...halves(KEYS), ...halves(RIFLE)]), DUEL_HALF = halves(DUEL);
 const NAV = new Map([["KeyE", 0], ["Space", 1], ["KeyW", 12], ["KeyS", 13], ["KeyA", 14], ["KeyD", 15], ["Period", 0], ["Enter", 0], ["Slash", 1], ["ArrowUp", 12], ["ArrowDown", 13], ["ArrowLeft", 14], ["ArrowRight", 15]]);
 const PAD = 64, LEFT = 32, RIGHT = 33, UP = 34, DOWN = 35, AIM = 36, MAPS = [17, 8, 16];
 const grip = (p: Gamepad): number[] => {
@@ -59,14 +65,16 @@ const grip = (p: Gamepad): number[] => {
   if (Math.abs(x) > 0.55) out.push(x < 0 ? LEFT : RIGHT); if (Math.abs(y) > 0.55) out.push(y < 0 ? UP : DOWN); if (Math.hypot(ax, ay) >= 0.14) out.push(AIM);
   return out;
 };
+const busy = (p: Gamepad) => p.buttons.some((b, i) => i !== 10 && (b.pressed || b.value > 0.15)) || [0, 2].some(i => Math.hypot(p.axes[i] ?? 0, p.axes[i + 1] ?? 0) > 0.35);
+type PadId = Pick<Gamepad, "index" | "id">;
 const still = (): Hands => ({ throttle: 0, brake: 0, steer: 0, boost: false, drift: false, reeling: false, use: false, reset: false, toss: false, look: false, ahead: 0, glass: false, aimX: 0, aimY: 0, wing: false, fire: false, missile: false, scope: false });
 export interface Pane { root: HTMLElement; stick?: (x: number, y: number, dt: number) => void; /** R2 above 0, L2 below. */ zoom?: (by: number, dt: number) => void; selected?: string }
 interface Bound extends Pane { cursor: Cursor; play: boolean; hand: string; held: Set<number>; move: string; again: number }
 
 export class Controls {
-  private down = new Set<string>(); private was = [0, 1].map(() => ({ use: false, reset: false })); private steer = [0, 0]; /** How long R1 and R2 have been down together. */ private both = [0, 0]; private touchHeld = false; private sent = new Set<number>(); onMap: (player?: number) => void = () => {}; onPause: () => void = () => {}; playing = false; touch: Touch | null = null; combat = false; private locked = [false, false];
+  private down = new Set<string>(); private was = [0, 1].map(() => ({ use: false, reset: false })); private steer = [0, 0]; /** How long R1 and R2 have been down together. */ private both = [0, 0]; private touchHeld = false; private sent = new Set<number>(); onMap: (player?: number) => void = () => {}; onPause: () => void = () => {}; playing = false; touch: Touch | null = null; combat = false; private locked = [false, false]; private gear: (Weapon | undefined)[] = [undefined, undefined];
   /** The settings' own array, so a change there counts at once. */ want: Choice = [null, null]; /** What everybody has now; see `plan`. */ kinds: Scheme[] = ["keys"];
-  private seats: (Pick<Gamepad, "index" | "id"> | undefined)[] = []; private kept = false; private pick = ""; private crew = 0;
+  private solo?: PadId; private seats: (PadId | undefined)[] = []; private kept = false; private pick = ""; private crew = 0;
   private panes: (Bound | null)[] = [null, null]; private on = [false, false]; private muted = new Set<number>(); private dead = new Set<string>(); private taps = new Set<string>();
   private big: (Pane & { hand: string }) | null = null;
   constructor() {
@@ -133,10 +141,15 @@ export class Controls {
   }
   clear() { if (this.big) { this.big = null; this.mute(this.pads()); } this.down.clear(); this.taps.clear(); this.steer = [0, 0]; this.touch?.clear(); this.locked.fill(true); }
   disarm(player: number) { this.locked[player] = true; }
-  ignoreHeldTriggers(player: number) {
+  ignoreHeldTriggers(player: number) { this.drop(player, [4, 5, 6, 7], GRIPPED); }
+  private drop(player: number, buttons: number[], codes: readonly string[]) {
     this.locked[player] = false;
-    for (const p of this.grips(player)) for (const k of grip(p)) if (k >= 4 && k <= 7) this.muted.add(p.index * PAD + k);
-    for (const c of this.down) if (GRIPPED.includes(c) && this.typist(c) === player) { this.down.delete(c); this.dead.add(c); }
+    for (const p of this.grips(player)) for (const k of grip(p)) if (buttons.includes(k)) this.muted.add(p.index * PAD + k);
+    for (const c of this.down) if (codes.includes(c) && this.typist(c) === player) { this.down.delete(c); this.dead.add(c); }
+  }
+  private releaseHeldOnChange(player: number, gear: Weapon | undefined) {
+    const was = this.gear[player]; if (gear === was) return; this.gear[player] = gear;
+    if (gear === "rifle" || was === "rifle") this.drop(player, [2, 4, 5, 6, 7], GRIPPED); else this.drop(player, [2, 4, 5], WEAPONS);
   }
   private loosen(pads: Gamepad[]) { if (!this.muted.size) return; const gripped = new Set(pads.flatMap(p => grip(p).map(k => p.index * PAD + k))); for (const k of this.muted) if (!gripped.has(k)) this.muted.delete(k); }
   pads() { return (navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p && p.connected && p.mapping === "standard"); }
@@ -149,6 +162,11 @@ export class Controls {
     if (this.kept && this.pick === pick && this.seats.some(Boolean)) this.reseat();
     else {
       const kinds = this.kinds = schemes(Math.max(1, players), this.want, device), own = kinds.map((k, i) => this.kept && k === "pad" ? this.sitting(i) : undefined), free = this.pads().filter(p => !own.some(o => o?.index === p.index));
+      if (kinds.length === 1) {
+        const current = this.find(this.solo, free);
+        if (free.length < 2) this.solo = free[0];
+        else if (!current || !busy(current)) this.solo = free.find(busy) ?? current ?? free[0];
+      }
       this.seats = pick ? kinds.map((k, i) => k === "pad" ? own[i] ?? free.shift() : undefined) : [];
     }
     this.pick = pick;
@@ -158,7 +176,8 @@ export class Controls {
     return this.kinds;
   }
   leave() { this.kept = false; this.crew = 0; }
-  private sitting(player: number) { const s = this.seats[player]; return s && this.pads().find(p => p.index === s.index && p.id === s.id); }
+  private find(s: PadId | undefined, pads = this.pads()) { return s && pads.find(p => p.index === s.index && p.id === s.id); }
+  private sitting(player: number) { return this.find(this.seats[player]); }
   private reseat() {
     const order = [...[0, 1].filter(i => this.want[i] === "pad"), ...[1, 0].filter(i => this.want[i] !== "pad" && this.want[i] !== "keys")];
     for (const p of this.pads()) {
@@ -168,28 +187,35 @@ export class Controls {
     }
     this.kinds = [0, 1].map(i => this.sitting(i) ? "pad" : "keys");
   }
-  padOf(player: number): Gamepad | undefined { return this.kinds[player] !== "pad" ? undefined : this.seats[player] ? this.sitting(player) : this.pads()[this.kinds.slice(0, player).filter(k => k === "pad").length]; }
+  padOf(player: number): Gamepad | undefined {
+    if (this.kinds[player] !== "pad") return;
+    const pads = this.pads();
+    if (this.kinds.length === 1) return this.find(this.solo, pads) ?? pads[0];
+    return this.seats[player] ? this.find(this.seats[player], pads) : pads[this.kinds.slice(0, player).filter(k => k === "pad").length];
+  }
   /** Alone on the keyboard you have both halves of it. */
   half(player: number) { return this.kinds.filter(k => k === "keys").length === 1 ? 0 : player; }
   /** On foot Cross jumps and Circle runs, as in most games with somebody walking about. Flying uses separate pitch and power controls. */
-  read(player: number, dt: number, as: "ride" | "foot" | "fly" = "ride", /** L2 is for the binoculars. */ glass = false, /** Seconds R1 and R2 have to be down together to call for help. Endless while they mean drift and gas. */ wait = as === "foot" ? 0 : Infinity): Hands {
-    if (this.active(player)) return still(); if (this.combat) this.loosen(this.pads());
-    const foot = as === "foot", fly = as === "fly", rifle = foot && this.combat, half: readonly Keys[] = this.combat ? DUEL : KEYS;
+  read(player: number, dt: number, as: "ride" | "foot" | "fly" = "ride", /** L2 is for the binoculars. */ glass = false, /** Seconds R1 and R2 have to be down together to call for help. Endless while they mean drift and gas. */ wait = as === "foot" ? 0 : Infinity, weapon?: Weapon): Hands {
+    if (this.active(player)) return still(); this.loosen(this.pads());
+    const foot = as === "foot", fly = as === "fly", rifle = foot && (this.combat || weapon === "rifle"), mounts = !foot && (this.combat || weapon === "mounts"), armed = rifle || mounts, half: readonly Keys[] = this.combat ? DUEL : rifle ? RIFLE : KEYS;
+    this.releaseHeldOnChange(player, armed && !this.combat ? weapon : undefined);
     const kind = this.kinds[player], alone = this.kinds.length === 1, sets = kind === "keys" ? (this.kinds.filter(k => k === "keys").length === 1 ? half : [half[player]]) : alone && !this.want[0] ? half : [], on = (k: keyof Keys) => sets.some(s => s[k]?.some(c => this.down.has(c))), pad = this.playing ? this.padOf(player) : undefined, b = (i: number) => (pad && (i > 1 || !this.stale.has(pad.index * 2 + i)) && !this.muted.has(pad.index * PAD + i) ? pad.buttons[i]?.value : 0) ?? 0, t = kind === "touch" ? this.touch?.read() : undefined;
     const want = (on("right") ? 1 : 0) - (on("left") ? 1 : 0), now = this.steer[player], rate = want === 0 ? 9 : Math.sign(want) !== Math.sign(now) && now !== 0 ? 14 : 5.5; this.steer[player] = now + clamp(want - now, -rate * dt, rate * dt);
     const soft = (v: number) => (Math.abs(v) < 0.12 ? 0 : Math.sign(v) * ((Math.abs(v) - 0.12) / 0.88) ** 1.35), ax = (k: number) => pad?.axes[k] ?? 0, [sx, sy] = round(ax(0), ax(1), 1.15), [aimX, aimY] = pad && this.muted.has(pad.index * PAD + AIM) ? [0, 0] : round(ax(2), ax(3), 1.5), stick = pad && as !== "ride" ? sx : t?.steerCurved ? t.steer : soft(pad?.axes[0] ?? t?.steer ?? 0), up = Math.max(on("up") ? 1 : 0, b(12), t?.up ?? 0), low = Math.max(on("down") ? 1 : 0, b(13), t?.brake ?? 0), dpad = b(15) - b(14), tap = (i: number) => b(i) > 0.5;
-    const chord = !this.combat && tap(5) && tap(7), calling = chord && wait < Infinity; this.both[player] = chord ? this.both[player] + (calling ? dt : 0) : 0; const called = calling && this.both[player] >= wait;
-    const use = on("use") || tap(3) || !!t?.use, reset = on("reset") || called || (this.combat && tap(2)) || !!t?.reset, w = this.was[player], out: Hands = { reeling: use || !!t?.reeling, throttle: Math.max(calling || rifle ? 0 : b(7), fly ? Math.max(on("power") ? 1 : 0, t?.throttle ?? 0) : Math.max(up, t?.throttle ?? 0)), brake: Math.max(glass || rifle ? 0 : b(6), fly ? Math.max(on("airBrake") ? 1 : 0, t?.brake ?? 0) : low), steer: clamp(this.steer[player] + stick + dpad, -1, 1), boost: on("boost") || tap(foot ? 1 : 0) || !!t?.boost, drift: on("drift") || tap(foot ? 0 : 1) || (!foot && !calling && !this.combat && tap(5)) || !!t?.drift, toss: on("toss") || tap(2) || tap(4) || !!t?.toss, use: !!t?.use || (use && !w.use), reset: !!t?.reset || (reset && !w.reset), look: on("look") || tap(11) || !!t?.look, /* In the air you pull back to climb. */ ahead: fly ? clamp((t?.pitch ?? 0) + (on("down") ? 1 : 0) - (on("up") ? 1 : 0) + b(13) - b(12) + sy, -1, 1) : -sy, glass: glass && b(6) > 0.4, aimX, aimY: -aimY, wing: on("drift") || tap(1) || !!t?.drift, fire: false, missile: false, scope: false };
+    const helpPressed = armed ? !this.combat && tap(2) : tap(5) && tap(7), calling = helpPressed && wait < Infinity; this.both[player] = helpPressed ? this.both[player] + (calling ? dt : 0) : 0; const called = calling && this.both[player] >= wait;
+    const use = on("use") || tap(3) || !!t?.use, reset = on("reset") || called || (this.combat && tap(2)) || !!t?.reset, w = this.was[player], out: Hands = { reeling: use || !!t?.reeling, throttle: Math.max((calling && !armed) || rifle ? 0 : b(7), fly ? Math.max(on("power") ? 1 : 0, t?.throttle ?? 0) : Math.max(up, t?.throttle ?? 0)), brake: Math.max(glass || rifle ? 0 : b(6), fly ? Math.max(on("airBrake") ? 1 : 0, t?.brake ?? 0) : low), steer: clamp(this.steer[player] + stick + dpad, -1, 1), boost: on("boost") || tap(foot ? 1 : 0) || !!t?.boost, drift: on("drift") || tap(foot ? 0 : 1) || (!foot && !calling && !armed && tap(5)) || !!t?.drift, toss: on("toss") || (tap(2) && !(armed && calling)) || (tap(4) && !mounts) || !!t?.toss, use: !!t?.use || (use && !w.use), reset: !!t?.reset || (reset && !w.reset), look: on("look") || tap(11) || !!t?.look, /* In the air you pull back to climb. */ ahead: fly ? clamp((t?.pitch ?? 0) + (on("down") ? 1 : 0) - (on("up") ? 1 : 0) + b(13) - b(12) + sy, -1, 1) : -sy, glass: glass && b(6) > 0.4, aimX, aimY: -aimY, wing: on("drift") || tap(1) || !!t?.drift, fire: false, missile: false, scope: false };
     w.use = use; w.reset = reset;
-    if (!this.combat) return out;
-    const fire = on("fire") || tap(5) || (foot && tap(7)), missile = !foot && (on("missile") || tap(4));
+    if (!armed) return out;
+    const fire = on("fire") || tap(5) || (foot && tap(7)) || !!t?.fire, missile = !foot && (on("missile") || tap(4) || !!t?.missile);
     const held = this.locked[player] &&= fire || missile;
     out.fire = fire && !held; out.missile = missile && !held;
-    out.toss = false; out.reset &&= foot;
+    if (this.combat) { out.toss = false; out.reset &&= foot; }
     if (foot) {
-      out.scope = on("look") || b(6) > 0.4; out.look &&= !on("look");
-      out.aimX += Number(on("aimRight")) - Number(on("aimLeft"));
-      out.aimY += Number(on("aimUp")) - Number(on("aimDown"));
+      const [thumbX, thumbY] = round(t?.aimX ?? 0, t?.aimY ?? 0, 1.5);
+      out.scope = on("look") || b(6) > 0.4 || !!t?.scope; if (this.combat) out.look &&= !on("look"); else out.look = out.glass = false;
+      out.aimX += Number(on("aimRight")) - Number(on("aimLeft")) + thumbX;
+      out.aimY += Number(on("aimUp")) - Number(on("aimDown")) + thumbY;
     }
     return out;
   }
@@ -199,7 +225,7 @@ export class Controls {
   hum(player: number, k: number) { if (k > 0 && performance.now() > this.shaking[player] - 30) this.rumble(player, k * 0.5, k, 120); }
   rumble(player: number, strong: number, weak: number, ms: number) { this.shaking[player] = performance.now() + ms; this.padOf(player)?.vibrationActuator?.playEffect?.("dual-rumble", { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })?.catch(() => { /* no motors in this one */ }); }
   pollStart() {
-    const pads = this.pads(), was = this.sent, now = this.sent = new Set(pads.flatMap(p => [...MAPS, 9, 10].filter(k => p.buttons[k]?.pressed || p.buttons[k]?.value > 0.5).map(k => p.index * PAD + k)));
+    const pads = this.pads(), was = this.sent, now = this.sent = new Set(pads.flatMap(p => [...MAPS, 9].filter(k => p.buttons[k]?.pressed || p.buttons[k]?.value > 0.5).map(k => p.index * PAD + k)));
     const hit = (from: Gamepad[], ...keys: number[]) => from.some(p => keys.some(k => now.has(p.index * PAD + k) && !was.has(p.index * PAD + k)));
     const touch = !!this.touch?.pause(), pause = hit(pads, 9) || (touch && !this.touchHeld); this.touchHeld = touch;
     if (this.setup()) {
@@ -207,7 +233,7 @@ export class Controls {
       return;
     }
     if (this.playing && this.kinds.length === 2) {
-      for (const i of [0, 1].filter(i => hit(this.grips(i), ...MAPS, 10))) this.onMap(i);
+      for (const i of [0, 1].filter(i => hit(this.grips(i), ...MAPS))) this.onMap(i);
       if (pause) this.onPause();
     } else if (hit(pads, ...MAPS)) this.onMap(); else if (pause) this.onPause();
   }

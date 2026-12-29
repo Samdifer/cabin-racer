@@ -19,8 +19,9 @@ export type Destination = keyof typeof STOPS;
 export const STARTS = ["cabin", "sand", "slo"] as const;
 export type RealStart = typeof STARTS[number];
 export const MILL_GAS = { x: -3930, z: 243 };
-export function freeStart(start: RealStart, seat: number, split: boolean) {
-  if (start === "cabin") return { x: -20, z: seat ? 10 : 3.1, yaw: -Math.PI / 2 };
+export function freeStart(start: RealStart | "local", seat: number, split: boolean) {
+  if (start === "local") return { x: -20, z: seat ? 10 : 3.1, yaw: -Math.PI / 2 };
+  if (start === "cabin") return seat ? { x: -21, z: -24, yaw: Math.PI } : { x: -16, z: -22.5, yaw: Math.PI };
   const side = split ? (seat ? 3 : -3) : 0;
   if (start === "slo") return { x: 3485 + side, z: -1871, yaw: 0 };
   const yaw = -2.03;
@@ -29,7 +30,7 @@ export function freeStart(start: RealStart, seat: number, split: boolean) {
 
 export const roadLine = (route: Route) => route === "trail" ? overDam(routes.trail as Place[]) : routes[route] as Place[];
 export const landmarks: [string, Place][] = [
-  ["SAND MOUNTAIN", [STOPS.sand.x,-STOPS.sand.z]], ["TREE FORK", [STOPS.fork.x,-STOPS.fork.z]],
+  ["SAND MOUNTAIN", [STOPS.sand.x,-STOPS.sand.z]], ["SAND MOUNTAIN NORTH", [-6877,-2399]], ["TREE FORK", [STOPS.fork.x,-STOPS.fork.z]],
   ["MILL CREEK GAS", [MILL_GAS.x,-MILL_GAS.z]], ["ASPEN BOWL", [-4930,-1268]],
   ["BOB & DODY’S", [0,0]], ["SLO OUTPOST", [3440,1864]], ["MARINA", [220,2264]],
   ["VISITOR CENTER", [1979,2622]], ["VILLAGE LIFT", [3361,3238]],
@@ -43,7 +44,7 @@ export function realistic(route: Route): Level {
     sky:"Morning", survey:"real", exag:1, sun:[145,36], clear:1, outpost:true,
     route, loop:roadLine(route), jumps:[], pads:[], cuts:[], roofs:[],
     hills:mountain.jumps.map(([x,n,rise,run,face])=>({at:[x,n],rise,run,face})),
-    yards:[[-3929,-229,22],[-6046,-1889,18],[-5950,-3358,13],
+    yards:[[-3929,-229,22],[-6046,-1889,18],[-5950,-3358,5,6],
       [3509,1831,8],[3546,1831,10],[3485,1898,21],[3440,1864,13],[1979,2622,20],[220,2264,13],[3916,6415,15],
       ...mountain.stations.map(([x,n]):[number,number,number]=>[x,n,15])],
     docks:[[165,2223],[226,2205],[289,2205]],

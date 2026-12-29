@@ -1,3 +1,5 @@
+import { packTrails } from "./packTrails";
+import { trails } from "./trails";
 import { grade, type Roadbed } from "./grade";
 import { clamp, hash2, lerp, noise, rng, smooth } from "./util";
 import type { Level, Place } from "./levels";
@@ -13,8 +15,9 @@ export type Surface = "track" | "snow" | "ice";
 export interface Land { cell: number; cols: number; rows: number; x0: number; z0: number; cx: number; cz: number }
 export const SQUARE: Land = { cell: CELL, cols: N, rows: N, x0: -HALF, z0: -HALF, cx: 0, cz: 0 };
 export interface Road { name: string; line: Place[]; width?: number; kind?: "road" | "trail" | "summit" | "piste" }
-interface Head { buildings?: [number,number,number,number,number,string][]; grid?: { cell?: number; treeScale?: number; delta2?: boolean; cols: number; rows: number; x0: number; z0: number; step: number; nx: number; nz: number }; lake: number; iceAt?: number; base: number; nearScale: number; farScale: number; roads: Road[]; creek: [number, number][][]; parts: Record<string, [number, number, string]> }
-export interface Trees { n: number; x: Float32Array; z: Float32Array; y: Float32Array; size: Float32Array; kind: Uint8Array; /** Lying in bits until this time, and what time it is now. */ gone: Float32Array; now: number }
+interface Head { buildings?: [number,number,number,number,number,string][]; grid?: { cell?: number; treeScale?: number; delta2?: boolean; detail?: { col: number; row: number; cols: number; rows: number }; cols: number; rows: number; x0: number; z0: number; step: number; nx: number; nz: number }; lake: number; iceAt?: number; base: number; nearScale: number; farScale: number; roads: Road[]; creek: [number, number][][]; parts: Record<string, [number, number, string]> }
+export interface Trees { n: number; x: Float32Array; z: Float32Array; y: Float32Array; size: Float32Array; width?: Float32Array; kind: Uint8Array; /** Lying in bits until this time, and what time it is now. */ gone: Float32Array; now: number }
+export const girth = (t: Trees, k: number) => t.width ? t.width[k] : t.size[k];
 export interface House { name?: string; x: number; z: number; y: number; yaw: number; roof: number; w: number; d: number }
 export interface World extends Land {
   level: Level; /** Highest ground a sled can reach, and the height of Steamboat Lake: 0 at the cabin, far below on the mountain levels. */ top: number; iceY: number;
@@ -57,6 +60,33 @@ export function edge(g: Land, x: number, z: number) {
   return { past: d + Math.min(Math.max(a, b), 0) - R, x: (Math.sign(ox) * p) / (d || 1), z: (Math.sign(oz) * q) / (d || 1) };
 }
 
+function shapeLand(h: Float32Array, kind: Uint8Array, g: Land & Pick<World, "far">, near: Uint16Array, fine: Uint16Array | undefined, big: Head["grid"], drifts: boolean, lakeAt: (x: number, z: number, cell: number) => number, metre: (v: number) => number) {
+  const { cols, rows, cell, x0, z0 } = g, patch = big?.detail, wide = big?.nx ?? 1024, deep = big?.nz ?? 1024, inner = big ? 90 : -930;
+  const mid = (i: number, from: number) => (i + 0.5) * cell + from;
+  const survey = (m: number, from: number, n: number) => clamp(big ? (m - from) / big.step : m / 2 + 511.5, 0, n - 1.01);
+  const margin = (m: number, from: number, n: number) => big ? Math.min(m - from, n * cell + from - m) : -Math.abs(m);
+  const xs = Float64Array.from({ length: cols }, (_, i) => mid(i, x0)), us = xs.map(x => survey(x, x0, wide)), margins = xs.map(x => margin(x, x0, cols));
+  for (let j = 0, o = 0; j < rows; j++) {
+    const z = mid(j, z0), v = survey(z, z0, deep), row = (v | 0) * wide, b = v - (v | 0), side = margin(z, z0, rows);
+    const p = patch ? j - patch.row : -1, detailed = patch && p >= 0 && p < patch.rows, from = detailed ? patch.col : cols, to = detailed ? from + patch.cols : cols, first = detailed ? p * patch.cols - from : 0;
+    for (let i = 0; i < cols; i++, o++) {
+      const x = xs[i]; let y = 0;
+      if (lakeAt(x, z, o)) kind[o] = ICE;
+      else {
+        if (fine && i >= from && i < to) y = metre(fine[first + i]);
+        else { const u = us[i], a = u - (u | 0), q = row + (u | 0); y = metre(lerp(lerp(near[q], near[q + 1], a), lerp(near[q + wide], near[q + wide + 1], a), b)); }
+        if (drifts) {
+          y = big && y < -4 ? lerp(y, 0.5, smooth(-12, -4, y)) : Math.max(y, 0.5);  // below the dam the valley drops away under the lake
+          y += (noise(x / 26, z / 26) - 0.5) * 2.2 * smooth(0.5, 6, y) + (noise(x / 9 + 50, z / 9) - 0.5) * 0.7 * smooth(0.5, 4, y);  // wind drifts
+        }
+      }
+      const m = Math.min(margins[i], side);
+      if (m < inner) y = lerp(y, farHeight(g, x, z), big ? 1 - smooth(9, 90, m) : smooth(930, 1015, -m));
+      h[o] = y;
+    }
+  }
+}
+
 /** Read the baked survey and build the playable land: exaggerated relief, the carved trail, roads, yards and trees. */
 export function buildWorld(raw: ArrayBuffer, L: Level): World {
   const len = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))) as Head, base = 4 + len;
@@ -70,21 +100,10 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
   const metre = (v: number, s: number) => (v / s + head.base - head.lake) * L.exag, iceY = ((head.iceAt ?? head.lake) - head.lake) * L.exag;
   const far = Float32Array.from(farRaw, v => { const y = metre(v, head.farScale); return Math.abs(y - iceY) < 1 ? iceY : y; });
   const lakeAt = (x: number, z: number, cell?: number) => { if (big) { const b = cell ?? cellAt(G, x, z); return (lakeBits[b >> 3] >> (7 - (b & 7))) & 1; } const i = clamp(Math.round((x + 1023) / 2), 0, 1023), j = clamp(Math.round((z + 1023) / 2), 0, 1023), b = j * 1024 + i; return (lakeBits[b >> 3] >> (7 - (b & 7))) & 1; };
-  const wide = big?.nx ?? 1024, deep = big?.nz ?? 1024, survey = (x: number, z: number) => {
-    const u = clamp(big ? (x - big.x0) / big.step : x / 2 + 511.5, 0, wide - 1.01), v = clamp(big ? (z - big.z0) / big.step : z / 2 + 511.5, 0, deep - 1.01), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * wide + i;
-    return metre(lerp(lerp(near[o], near[o + 1], a), lerp(near[o + wide], near[o + wide + 1], a), b), head.nearScale);
-  };
+  const patch = big?.detail, fine = patch && unpacked(new Uint8Array(raw, base + part("detail")[0], part("detail")[1]), patch.cols, true);
   const h = new Float32Array(cols * rows), kind = new Uint8Array(cols * rows);
   const px = (i: number) => (i + 0.5) * cell + G.x0, pz = (j: number) => (j + 0.5) * cell + G.z0, ci = (x: number) => clamp(Math.floor((x - G.x0) / cell), 0, cols - 1), cj = (z: number) => clamp(Math.floor((z - G.z0) / cell), 0, rows - 1);
-  const sky = { ...G, far };
-  for (let j = 0, o = 0; j < rows; j++) for (let i = 0; i < cols; i++, o++) {
-    const x = px(i), z = pz(j), wet = lakeAt(x, z, o), real = wet ? 0 : survey(x, z);
-    let y = wet ? 0 : L.route ? real : big && real < -4 ? lerp(real, 0.5, smooth(-12, -4, real)) : Math.max(real, 0.5);  // below the dam the valley drops away under the lake
-    if (!L.route && !wet) y += (noise(x / 26, z / 26) - 0.5) * 2.2 * smooth(0.5, 6, y) + (noise(x / 9 + 50, z / 9) - 0.5) * 0.7 * smooth(0.5, 4, y);  // wind drifts
-    const rim = big ? 1 - smooth(9, 90, Math.min(x - G.x0, z - G.z0, cols * cell + G.x0 - x, rows * cell + G.z0 - z)) : smooth(930, 1015, Math.max(Math.abs(x), Math.abs(z)));
-    if (rim > 0) y = lerp(y, farHeight(sky, x, z), rim);
-    h[o] = y; kind[o] = wet ? ICE : SNOW;
-  }
+  shapeLand(h, kind, { ...G, far }, near, fine, big, !L.route, lakeAt, v => metre(v, head.nearScale));
   if (L.id === "canyon") for (let j = cj(-4800); j <= cj(-3440); j++) for (let i = ci(-430); i <= ci(3900); i++) h[j * cols + i] = mesa(px(i), -pz(j), h[j * cols + i]);
   const flat = (cx: number, cz: number, r: number, fade: number) => {
     const y = sample(h, G, cx, cz), R = r + fade;
@@ -100,7 +119,7 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
       for (let j = cj(z - 3.4); j <= cj(z + 3.4); j++) for (let i = ci(x - 3.4); i <= ci(x + 3.4); i++) if (Math.hypot(px(i) - x, pz(j) - z) < 3.6 && kind[j * cols + i] === SNOW) kind[j * cols + i] = ROAD;
     }
   }
-  const cabinY = flat(0, 0, 14, 12); for (const [x, north, r] of L.yards ?? []) flat(x, -north, r, 14);
+  const cabinY = flat(0, 0, 14, 12); for (const [x, north, r, fade = 14] of L.yards ?? []) flat(x, -north, r, fade);
   const houses = L.roofs.map(([x, n, deg, roof], i): House => ({ x, z: -n, y: flat(x, -n, 9, 9), yaw: (deg * Math.PI) / 180, roof, w: 11.2 + (i % 3) * 1.6, d: 8 + (i % 2) * 1.6 }));
 
   for (const [x,n,deg,width,depth,name] of head.buildings ?? []) {
@@ -117,6 +136,7 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
   let near2: Float32Array | undefined, cast: Shape | undefined, before: Float32Array | undefined;
   if (L.route) crown(G, h, kind, ICE);
   const beds = L.route ? grade(head.roads,G,h,kind,(x,z)=>sample(h,G,x,z),ROAD) : [];
+  if (L.route) packTrails(G, kind, trails, SNOW, ROAD);
   if (L.route) {
     // The approach beside the garage shares the elevation of the bottom riser.
     for (let j=cj(-40);j<=cj(40);j++) for (let i=ci(-40);i<=ci(40);i++) {
@@ -170,7 +190,7 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
     const dx = px(i) - x, dz = pz(j) + north, side = Math.abs(dz * fx - dx * fz), up = lift(J, dx * fx + dz * fz); if (up <= 0 || side > RAMP + 4) continue; h[j * cols + i] += up * (1 - smooth(RAMP, RAMP + 4, side)); if (side < RAMP) kind[j * cols + i] = PAD; } }
 
   // Trees: real crown positions, minus the trail, roads and yards.
-  const tp = new Int16Array(raw, base + part("treePos")[0], part("treePos")[1]), tk = new Uint8Array(raw, base + part("treeKind")[0], part("treeKind")[1]), ts = new Uint8Array(raw, base + part("treeSize")[0], part("treeSize")[1]);
+  const tp = new Int16Array(raw, base + part("treePos")[0], part("treePos")[1]), tk = new Uint8Array(raw, base + part("treeKind")[0], part("treeKind")[1]), ts = new Uint8Array(raw, base + part("treeSize")[0], part("treeSize")[1]), tw = part("treeWidth") && new Uint8Array(raw, base + part("treeWidth")[0], part("treeWidth")[1]);
   const keep: number[] = [], R = rng(7), open = openings(L, T), bare = L.route ? null : new Uint8Array(cols * rows), treeX = (i: number) => (big ? tp[2 * i] / unit + G.cx : tp[2 * i] / 16), treeZ = (i: number) => (big ? G.cz - tp[2 * i + 1] / unit : -tp[2 * i + 1] / 16);
   if (bare) for (let i = 0; i < n; i++) { const c = T.curve[i], out = smooth(0.004, 0.012, Math.abs(c)); if (!out) continue;  // room to run wide on the outside of a bend
     for (let s = 0; s < 20 * out; s += 1.5) { const off = -Math.sign(c) * (T.half[i] + 6 + s); bare[cellAt(G, T.x[i] - T.tz[i] * off, T.z[i] + T.tx[i] * off)] = 1; } }
@@ -183,23 +203,26 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
     if (k === ICE || k === ROAD || k === PAD || k === TRACK || (!big && Math.hypot(x, z) > 1010) || Math.hypot(x, z) < 26 || Math.hypot(x - PLATE.x + 4, z - PLATE.z - 7) < 13) continue;
     if ((near2 && near2[o] < 17*17) || bare?.[o] || open.some(c => fromLine(c, x, z) < c.r)) continue;
     if (!big && Math.hypot(x, z) > EDGE + 40 && pick < 0.45) continue;
+    if (tw && !(ts[i] && tw[i])) continue;
     keep.push(i);
   }
   // The Quay, from aerial canopy centres. Leave a clear approach to the garage, front steps and driveway.
   const yard = L.route ? [[-2,14],[-24,16],[-26,1],[-26,-4],[-57,17],[-49,27],[-73,12],[-88,16],[-96,10],
     [33,-7],[55,-20],[18,-24],[72,0],[-10,-34],[-7,-43],[-35,-46],[-63,-46],[-86,-34],[-48,-31],[-48,-68],[-36,-67]] : [];
   const count = keep.length + 1 + yard.length;
-  const trees: Trees = { n: count, x: new Float32Array(count), z: new Float32Array(count), y: new Float32Array(count), size: new Float32Array(count), kind: new Uint8Array(count), gone: new Float32Array(count), now: 0 }, grid = new Map<number, number[]>();
-  function plant(k: number, x: number, z: number, species: number, size: number) {
+  const trees: Trees = { n: count, x: new Float32Array(count), z: new Float32Array(count), y: new Float32Array(count), size: new Float32Array(count), width: tw && new Float32Array(count), kind: new Uint8Array(count), gone: new Float32Array(count), now: 0 }, grid = new Map<number, number[]>();
+  function plant(k: number, x: number, z: number, species: number, size: number, width = size) {
     trees.x[k] = x; trees.z[k] = z; trees.y[k] = sample(h, G, x, z) - 0.3; trees.kind[k] = species;
-    trees.size[k] = size; const c = key(x, z); const l = grid.get(c); if (l) l.push(k); else grid.set(c, [k]);
+    trees.size[k] = size; if (trees.width) trees.width[k] = width; const c = key(x, z); const l = grid.get(c); if (l) l.push(k); else grid.set(c, [k]);
     const a = ci(x), b = cj(z); for (let j = b - 1; j <= b + 1; j++) for (let q = a - 1; q <= a + 1; q++) { const o = clamp(j, 0, rows - 1) * cols + clamp(q, 0, cols - 1); if (kind[o] === SNOW) kind[o] = FOREST; }
   }
-  keep.forEach((i, k) => plant(k, treeX(i), treeZ(i), tk[i], 0.75 + (ts[i] / 255) * 0.5 + hash2(i, 3) * 0.45));
+  keep.forEach((i, k) => tw
+    ? plant(k, treeX(i), treeZ(i), tk[i], ts[i] / 8 / (tk[i] ? 8.5 : 12), tw[i] / 128)
+    : plant(k, treeX(i), treeZ(i), tk[i], 0.75 + (ts[i] / 255) * 0.5 + hash2(i, 3) * 0.45));
   // The garage faces west. Its right side as you approach is the south corner.
   plant(keep.length, -12.8, 10.8, 1, 2.15);
   yard.forEach(([x,n],k)=>plant(keep.length+1+k,x,-n,k%4===2||k===0?1:0,k===0?.8:1+hash2(k,83)*.58));
-  let top = 0; for (let o = 0; o < h.length; o++) top = Math.max(top, h[o]);
+  let top = 0; for (let o = 0; o < h.length; o++) if (h[o] > top) top = h[o];
   return { ...G, level: L, beds, nearbyHouses:neighbourhood(houses), bank, near: beside, twin, top, iceY, h, kind, far, track, trees, houses, cabinY, roads: head.roads, creek: head.creek.flat(), grid, cut, wet: wetTrack.map(Boolean), cast };
 }
 function nearestInTube(t: Track, x: number, z: number, a: number, b: number) {

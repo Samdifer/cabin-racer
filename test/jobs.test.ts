@@ -2,9 +2,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { KINDS } from "../src/birds";
 import { FISH } from "../src/fishing";
 import type { Landing } from "../src/freestyle";
-import { credit, type Fact, isPaid, type JobId, JOBS, LAKE_TROUT, progressOf, skiStreak, wantsPhoto } from "../src/jobs";
+import { credit, type Fact, isPaid, type JobId, JOBS, LAKE_TROUT, pictured, progressOf, skiStreak, wantsPhoto } from "../src/jobs";
 import { buy, Logbook, type Pack } from "../src/logbook";
-import { album, keepPhoto, snapshot } from "../src/photos";
+import type { Target } from "../src/optics";
+import { album, keepPhoto, shootLegend, snapshot } from "../src/photos";
 import { BOARD, CHAIRS, PORCH_Z } from "../src/porch";
 
 const JPEG = "data:image/jpeg;base64,";
@@ -21,11 +22,11 @@ const trout = (inches: number, name: string = LAKE_TROUT): Fact => ({ kind: "fis
 const photo = (bird: string): Fact => ({ kind: "photo", bird });
 const paid = (p: Pack, fact: Fact) => credit(p, fact)?.map(j => j.id) ?? null;
 
-test("the board has the six jobs with their pay", () => {
-  expect(JOBS.map(j => [j.id, j.pay])).toEqual([["race", 1000], ["tricks", 750], ["birds", 1500], ["calf", 2000], ["canyon", 2500], ["trout", 3000]]);
+test("the board has the seven jobs with their pay", () => {
+  expect(JOBS.map(j => [j.id, j.pay])).toEqual([["race", 1000], ["tricks", 750], ["birds", 1500], ["calf", 2000], ["canyon", 2500], ["trout", 3000], ["legends", 5000]]);
 });
 test("each job pays its rider once, also after a reload, and never the other rider", () => {
-  const facts: [JobId, Fact[]][] = [["race", [finish(false)]], ["tricks", [{ kind: "tricks", streak: 3 }]], ["birds", KINDS.slice(0, 5).map(k => photo(k.id))], ["calf", [{ kind: "calf" }]], ["trout", [trout(26)]]];
+  const facts: [JobId, Fact[]][] = [["race", [finish(false)]], ["tricks", [{ kind: "tricks", streak: 3 }]], ["birds", KINDS.slice(0, 5).map(k => photo(k.id))], ["calf", [{ kind: "calf" }]], ["trout", [trout(26)]], ["legends", [{ kind: "legend", who: "yeti" }, { kind: "legend", who: "bigfoot" }]]];
   for (const [id, list] of facts) {
     const book = new Logbook({ packs: [{ balance: 40 }, { balance: 7 }] }), [p, other] = book.packs;
     expect(list.map(f => paid(p, f)).at(-1), id).toEqual([id]); expect(p.balance, id).toBe(40 + find(id).pay);
@@ -72,6 +73,23 @@ test("broken, foreign or oversized pictures are dropped, and blocked storage doe
   store.set("cabin-racer-photos", JSON.stringify([{ owl: "https://example.com/a.jpg", jay: JPEG + "A".repeat(60001), hawk: JPEG + "AAAA", penguin: JPEG + "AAAA", raven: 4 }])); expect(album(0)).toEqual({ hawk: JPEG + "AAAA" }); expect(album(1)).toEqual({});
   store.set("cabin-racer-photos", "{"); expect(album(0)).toEqual({});
   const no = () => { throw new Error("blocked"); }; put("localStorage", { getItem: no, setItem: no }); expect(() => keepPhoto(0, "owl", JPEG + "AAAA", ["owl"])).not.toThrow(); expect(album(0)).toEqual({});
+});
+const yeti: Target = { type: "legend", who: "yeti", x: 1, y: 3, z: 2 }, bigfoot: Target = { ...yeti, who: "bigfoot" }, shot = (s: string) => () => JPEG + s;
+test("both legends are paid for once, and their pictures outlive the pay, a reload and new birds, for each rider apart", () => {
+  const { packs: [p, other] } = new Logbook(null); expect(shootLegend(p, 0, "yeti", yeti, shot("AAAA"))).toEqual({ paid: [] }); expect([p.balance, progressOf(p, find("legends"))]).toEqual([0, 1]);
+  expect(shootLegend(p, 0, "yeti", yeti, shot("BBBB"))).toEqual({ paid: null }); expect(p.balance).toBe(0); expect(album(0)).toEqual({ yeti: JPEG + "BBBB" });
+  shootLegend(other, 1, "bigfoot", bigfoot, shot("EEEE")); expect(progressOf(other, find("legends"))).toBe(1);
+  const again = reload(p), last = shootLegend(again, 0, "bigfoot", bigfoot, shot("CCCC")); expect(last).toMatchObject({ paid: [{ id: "legends" }] }); expect(again.balance).toBe(5000);
+  expect(shootLegend(again, 0, "bigfoot", bigfoot, shot("DDDD"))).toEqual({ paid: null }); expect(again.balance).toBe(5000);
+  for (const { id } of KINDS.slice(0, 5)) { credit(again, photo(id)); keepPhoto(0, id, JPEG + "FFFF", pictured(again)); }
+  expect(album(0)).toMatchObject({ yeti: JPEG + "BBBB", bigfoot: JPEG + "DDDD" }); expect(Object.keys(album(0))).toHaveLength(7); expect(album(1)).toEqual({ bigfoot: JPEG + "EEEE" }); expect(other.balance).toBe(0); expect(reload(again).jobs?.legends).toEqual(["yeti", "bigfoot"]); expect(shootLegend(reload(again), 0, "yeti", yeti, shot("BBBB"))).toEqual({ paid: null });
+});
+test("no credit for a legend that left, another one, a bird, a horse, a blank frame or a picture that was not saved", () => {
+  const p = pack(), refuse = (now: Target | null, picture: () => string | null = shot("AAAA")) => { const s = shootLegend(p, 0, "yeti", now, picture); expect("missed" in s && s.missed).toBeTruthy(); expect(p).toStrictEqual(pack()); expect(album(0)).toEqual({}); };
+  refuse(null); refuse(bigfoot); refuse({ type: "horse", breed: "paint", x: 0, y: 0, z: 0 }); refuse({ type: "bird", bird: {} as never }); refuse(yeti, () => null);
+  const full = () => { throw new Error("full"); }; put("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: full }); refuse(yeti); put("localStorage", { getItem: () => null, setItem: () => {} }); refuse(yeti); put("localStorage", { getItem: full, setItem: full }); refuse(yeti);
+  put("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } }); expect(shootLegend(p, 0, "yeti", yeti, shot("AAAA"))).toEqual({ paid: [] }); expect(p.jobs).toEqual({ legends: ["yeti"] });
+  expect(pack({ jobs: { legends: ["nessie", "yeti", "yeti", 4] } }).jobs).toEqual({ legends: ["yeti"] });
 });
 test("a picture is the middle of that rider's half only, and an unreadable one is no picture", () => {
   let cut: number[] = [], flat = false; const game = { width: 1600, height: 900 } as HTMLCanvasElement;

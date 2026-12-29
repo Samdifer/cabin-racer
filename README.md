@@ -10,6 +10,8 @@ The game runs in a WebGL 2 browser. Play on a keyboard, a PS5 controller, an iPh
 
 In **Whole Valley Realistic**, pick a **Free ride start** at the cabin, [Sand Mountain](https://cabin-racer.vercel.app/?enter=ride&start=sand#real) or [Steamboat Lake Outpost](https://cabin-racer.vercel.app/?enter=ride&start=slo#real). Ride the western trails through Mill Creek, or park at SLO and walk into the store and restaurant. Open the map and choose **Guide to** for a direction and distance.
 
+Start at [Bob's cabin](https://cabin-racer.vercel.app/?enter=ride&start=cabin#real) to explore the garage, visit the neighbors, or head out with binoculars. Choose **Place pin** on the map to keep a waypoint in view as you walk, ride, or fly. Each split-screen player gets a separate pin.
+
 ## Build and play
 
 Install [Bun](https://bun.sh/), then run these commands from the project root.
@@ -32,6 +34,9 @@ The commercial score and radio tracks stay in the hosted edition. The game build
 | Steer | Left stick | A / D | Left thumb |
 | Boost | Cross | Left Shift or C | Boost |
 | Drift or roll | Circle or R1 | Space | Drift |
+| Map | Touchpad, PS, or Create | M | Map |
+
+Clicking the left stick leaves the map alone. Use Create if the browser reserves the center buttons.
 
 On a phone, place your left thumb in the steering area. Slide a little for small corrections and farther for tight turns. Return to where you touched down or lift your thumb to go straight.
 
@@ -51,4 +56,6 @@ After packing, run `bun tools/play.ts solo split` with Chrome installed to exerc
 
 ## Credits
 
-Terrain uses USGS elevation data and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the Open Database License. See the [map notes](GUIDE.md#where-the-land-comes-from), [recording credits](CREDITS.md) and the font licenses for [Barlow](site/public/barlow-license.txt) and [Barlow Condensed](site/public/barlowcondensed-license.txt). The maps are for play only.
+The [Sand Mountain surveys](tools/survey/README.md) combine USGS 3DEP elevation, LANDFIRE forest data, USDA Forest Service and Colorado Parks and Wildlife trails, and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the Open Database License. The fictional hunting areas use [Colorado Parks and Wildlife unit maps](https://www.arcgis.com/home/item.html?id=168fccb0583f42f1afe57de6c9ce846d). The [map notes](GUIDE.md#where-the-land-comes-from) cover the land records, aerial references, and building photos. The maps are for play only.
+
+See the [recording credits](CREDITS.md) and the font licenses for [Barlow](site/public/barlow-license.txt) and [Barlow Condensed](site/public/barlowcondensed-license.txt).

@@ -42,6 +42,9 @@ const SUMMIT: Gate[] = [
 ];
 
 export const NEAR = 250;
+const SPARE = 10;
+const treetop = (w: World, x: number, z: number, r: number) =>
+  around(w,x,z,r).reduce((top,k) => Math.max(top, w.trees.y[k]+w.trees.size[k]*12), -Infinity);
 export function layRings(w: World): Course {
   const gates = w.level.route ? SUMMIT : FANTASY;
   const t = w.track, grid = t.open ? t.gates[0] : 0;
@@ -61,13 +64,24 @@ export function layRings(w: World): Course {
     for (let j = 1; j < count; j++) {
       const f = j/count, x = lerp(a.x,b.x,f), z = lerp(a.z,b.z,f);
       const clear = around(w,x,z,12).length ? 22 : 9;
-      const need = height(w,x,z) + clear - lerp(a.y,b.y,f);
+      const swing = SWAY * ((a.kind === "swing" ? 1-f : 0) + (b.kind === "swing" ? f : 0));
+      const crown = w.level.route ? treetop(w,x,z,17+swing) + SPARE : -Infinity;
+      const need = Math.max(height(w,x,z) + clear, crown) - lerp(a.y,b.y,f);
       if (need <= 0) continue;
       const raise = need / (f*f + (1-f)**2);
       a.y += raise * (1-f);
       b.y += raise * f;
     }
   }
+  if (w.level.route) rings.forEach((r,k) => {
+    const from = rings[k-1] ?? start, to = rings[k+1] ?? r;
+    const dx = to.x-from.x, dz = to.z-from.z, length = Math.hypot(dx,dz);
+    const slope = (to.y-from.y)/length, swing = r.kind === "swing" ? SWAY : 0;
+    for (let d = -40; d <= 0; d+=5) for (let s = -swing; s <= swing; s+=5) {
+      const x = r.x+(d*dx-s*dz)/length, z = r.z+(d*dz+s*dx)/length;
+      r.y = Math.max(r.y, treetop(w,x,z,13) + SPARE - d*slope);
+    }
+  });
   let at = 0, prev = start;
   rings.forEach((r,k) => {
     at += Math.hypot(r.x-prev.x,r.y-prev.y,r.z-prev.z);

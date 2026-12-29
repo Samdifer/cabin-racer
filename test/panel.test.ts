@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Controls } from "../src/input";
-import type { Loadout } from "../src/journal";
+import { inventory, type Loadout, logButtons } from "../src/journal";
 import { DRINK, drinkCocoa, Logbook } from "../src/logbook";
 import { riderPanel } from "../src/panel";
 import type { Destination } from "../src/real";
 import { STARTERS } from "../src/rider";
-import { type Dot, Hud, Map2, type Settings } from "../src/ui";
+import { type Dot, Hud, Map2, type Pinned, type Settings } from "../src/ui";
 import type { World } from "../src/world";
+import { PerspectiveCamera } from "three";
+import { mark } from "../src/spots";
 
 let focus: Bit | null = null, page: Bit;
 class Bit {
@@ -31,13 +33,13 @@ class Bit {
   closest(q: string): Bit | null { return this.matches(q) ? this : this.parent?.closest(q) ?? null; }
   getClientRects(): number[] { return this.hidden || (this.parent && !this.parent.getClientRects().length) ? [] : [1]; }
   getBoundingClientRect() { const y = page.all.indexOf(this) * 40; return { x: 0, y, width: 30, height: 30, left: 0, top: y, right: 30, bottom: y + 30 }; }
-  click() { if (!this.off) this.on.get("click")?.({}); } focus() { focus = this; } blur() { focus = null; }
+  click() { if (!this.off) this.on.get("click")?.({}); } focus() { focus = this; } blur() { focus = null; } scrollIntoView() {}
   getContext() { return this.tag !== "canvas" || !this.names.size ? null : new Proxy({}, { get: (_, k) => k === "measureText" ? () => ({ width: 1 }) : k === "translate" ? (x: number, y: number) => { this.drawn.push([x, y]); } : () => {}, set: () => true }); }
 }
 const NAMES = ["window", "document", "HTMLElement", "HTMLInputElement", "matchMedia"] as const, had = NAMES.map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)] as const), pads0 = Object.getOwnPropertyDescriptor(navigator, "getGamepads");
 beforeEach(() => {
   page = new Bit("body"); focus = null;
-  Object.assign(globalThis, { window: { addEventListener() {} }, HTMLElement: Bit, HTMLInputElement: class extends Bit {}, matchMedia: () => ({ matches: false }), document: { body: page, createElement: (t: string) => new Bit(t), getElementById: () => page, querySelectorAll: () => [], get activeElement() { return focus; } } });
+  Object.assign(globalThis, { window: { addEventListener() {} }, HTMLElement: Bit, HTMLInputElement: class extends Bit {}, matchMedia: () => ({ matches: false }), document: { body: page, createElement: (t: string) => new Bit(t), createElementNS: (_: string, t: string) => new Bit(t), getElementById: () => page, querySelectorAll: () => [], get activeElement() { return focus; } } });
 });
 afterEach(() => {
   for (const [k, d] of had) if (d) Object.defineProperty(globalThis, k, d); else Reflect.deleteProperty(globalThis, k);
@@ -47,15 +49,15 @@ afterEach(() => {
 function ride(viewOnly = false) {
   const all = [0, 1].map(index => ({ index, id: "DualSense", connected: true, mapping: "standard", axes: [0, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ value: 0, pressed: false })) }));
   Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => all });
-  const c = new Controls(), book = new Logbook({ packs: [{ balance: 800, cocoa: true }, { balance: 5000 }] }), sleds = [{ drink: 0 }, { drink: 0 }], ski = { on: false, ready: true, turns: 0 }, balls = [2, 7], seen: number[] = [], shut: number[] = [];
+  const c = new Controls(), book = new Logbook({ packs: [{ balance: 800, cocoa: true }, { balance: 5000 }] }), sleds = [{ drink: 0 }, { drink: 0 }], ski = { on: false, ready: true, turns: 0 }, balls = [2, 7], arms = [0, 1].map(() => ({ rifle: false, mounts: false, ready: true })), seen: number[] = [], shut: number[] = [];
   const set = { riders: STARTERS, players: 2, track: "valley" } as unknown as Settings;
-  const carried = (i: number): Loadout => ({ balls: balls[i], logs: 0, tree: false, skis: ski.on, changeSkis: ski.ready ? () => { ski.on = !ski.on; ski.turns++; } : undefined, drink: sleds[i].drink, sip: () => { drinkCocoa(book.packs[i], sleds[i]); } });
+  const carried = (i: number): Loadout => ({ balls: balls[i], logs: 0, tree: false, skis: ski.on, changeSkis: ski.ready ? () => { ski.on = !ski.on; ski.turns++; } : undefined, drink: sleds[i].drink, sip: () => { drinkCocoa(book.packs[i], sleds[i]); }, rifleOut: arms[i].rifle, mountsOn: arms[i].mounts, ...(arms[i].ready ? { toggleRifle: () => { arms[i].rifle = !arms[i].rifle; }, toggleMounts: () => { arms[i].mounts = !arms[i].mounts; } } : {}) });
   c.playing = true; c.plan(2);
-  const open = (seat: number, guide?: { destination?: Destination }) => { const host = new Bit("section"); page.append(host); const p = riderPanel({ seat, real: !!guide, guide, name: STARTERS[seat].name, color: "#fff", viewOnly, map: { bounds: { x: 0, z: 0, width: 1000, depth: 1000 }, live: player => { seen.push(player); } }, bag: { book, set, photo: () => new Bit("img") as unknown as HTMLImageElement, carried }, at: () => ({ x: 0, z: 0 }), kind: () => "pad", hint: () => "[Cross] Select", bind: pane => c.pane(seat, pane), closed: () => { shut.push(seat); } }, host as unknown as HTMLElement); frame(); return { p, root: p.root as unknown as Bit, get: (id: string) => host.querySelector(`#rider-${seat}-${id}`), lit: () => host.querySelectorAll(".seat-focus").map(e => e.id.replace(`rider-${seat}-`, "")).join() }; };
+  const open = (seat: number, guide?: Pinned & { destination?: Destination }) => { const host = new Bit("section"); page.append(host); const p = riderPanel({ seat, real: !!guide, guide, name: STARTERS[seat].name, color: "#fff", viewOnly, map: { bounds: { x: 0, z: 0, width: 1000, depth: 1000 }, live: player => { seen.push(player); } }, bag: { book, set, photo: () => new Bit("img") as unknown as HTMLImageElement, carried }, at: () => ({ x: 0, z: 0 }), kind: () => "pad", hint: () => "[Cross] Select", bind: pane => c.pane(seat, pane), closed: () => { shut.push(seat); } }, host as unknown as HTMLElement); frame(); return { p, root: p.root as unknown as Bit, get: (id: string) => host.querySelector(`#rider-${seat}-${id}`), lit: () => host.querySelectorAll(".seat-focus").map(e => e.id.replace(`rider-${seat}-`, "")).join() }; };
   const frame = () => { c.plan(2); c.pollStart(); c.menus(.05); return [0, 1].map(i => c.read(i, .05)); };
   const pull = (pad: number, k: number, value: number) => { Object.assign(all[pad].buttons[k], { value, pressed: value > 0 }); };
   const press = (pad: number, ...keys: number[]) => all[pad].buttons.forEach((b, i) => { b.pressed = keys.includes(i); b.value = +b.pressed; });
-  return { c, book, sleds, ski, balls, seen, shut, open, frame, press, pull, all, tap: (pad: number, k: number) => { press(pad, k); frame(); press(pad); frame(); } };
+  return { c, book, set, carried, arms, sleds, ski, balls, seen, shut, open, frame, press, pull, all, tap: (pad: number, k: number) => { press(pad, k); frame(); press(pad); frame(); } };
 }
 
 test("one rider looks through their own things while the other keeps the throttle down", () => {
@@ -103,6 +105,36 @@ test("in a duel the inventory is only to look at", () => {
   const g = ride(true), b = g.open(1), before = JSON.stringify(g.book.packs); g.tap(1, 2);
   for (const kind of ["skis", "flashlight", "cocoa"]) { b.get("gear-" + kind)?.click(); b.get("use-item")?.click(); } for (const i of [0, 1, 2]) { expect(b.get("rod-" + i)!.off).toBe(true); b.get("rod-" + i)!.on.get("click")!({}); }
   expect([JSON.stringify(g.book.packs), g.ski.turns]).toEqual([before, 0]); expect(b.root.textContent).toContain("Look only");
+});
+test("a rider without the weapons reads where to get them and has nothing to take out", () => {
+  const g = ride(), a = g.open(0); g.tap(0, 2);
+  for (const kind of ["rifle", "mounts"]) expect(a.get("gear-" + kind)).toBeNull();
+  expect(a.get("find-rifle")!.textContent).toContain("inside Bob's cabin"); expect(a.get("find-mounts")!.textContent).toContain("at the garage"); expect(a.root.textContent).toContain("6 items");
+  g.book.packs[0].rifle = true; a.p.tick(10); expect(a.get("gear-rifle")!.textContent).toContain("Rifle"); expect(a.get("find-rifle")).toBeNull(); expect(a.get("gear-mounts")).toBeNull(); expect(a.get("find-mounts")).not.toBeNull();
+});
+test("each rider takes out the rifle and turns on the vehicle weapons one without the other", () => {
+  const g = ride(); for (const p of g.book.packs) { p.rifle = true; p.mounts = true; } const a = g.open(0), b = g.open(1), state = () => g.arms.map(r => [r.rifle, r.mounts]); g.tap(0, 2); g.tap(1, 2);
+  a.get("gear-rifle")!.click(); g.frame(); expect(a.get("item-status")!.textContent).toBe("Packed"); expect(a.lit()).toBe("use-item"); expect(a.get("use-item")!.textContent).toBe("Take out");
+  g.tap(0, 0); expect(state()).toEqual([[true, false], [false, false]]); expect(a.get("item-status")!.textContent).toBe("In hand"); expect(a.get("use-item")!.textContent).toBe("Pack away"); expect(a.lit()).toBe("use-item");
+  b.get("gear-mounts")!.click(); expect(b.get("item-status")!.textContent).toBe("Off"); b.get("use-item")!.click(); expect(state()).toEqual([[true, false], [false, true]]); expect(b.get("item-status")!.textContent).toBe("On");
+  a.get("gear-mounts")!.click(); a.get("use-item")!.click(); a.get("gear-rifle")!.click(); a.get("use-item")!.click(); expect(state()).toEqual([[false, true], [false, true]]);
+  const art = ["rifle", "mounts"].map(k => (a.get("gear-" + k)!.querySelector(".photo")!.style as { background?: string }).background); expect(art[0]).toStartWith('url("data:image/svg+xml,'); expect(art[0]).not.toBe(art[1]);
+  expect(JSON.stringify(g.book.packs)).not.toMatch(/rifleOut|mountsOn/);
+});
+test("a weapon button drawn earlier does nothing once the ride or the pack no longer allows it", () => {
+  const g = ride(); Object.assign(g.book.packs[0], { rifle: true, mounts: true }); const a = g.open(0); g.tap(0, 2);
+  for (const kind of ["rifle", "mounts"] as const) {
+    g.arms[0].ready = true; a.p.tick(kind === "rifle" ? 10 : 20); a.get("gear-" + kind)!.click(); const old = a.get("use-item")!; g.arms[0].ready = false; old.click(); expect(g.arms[0][kind]).toBe(false); expect(a.get("use-item")).toBeNull();
+    g.arms[0].ready = true; a.p.tick(kind === "rifle" ? 15 : 25); const late = a.get("use-item")!; delete g.book.packs[0][kind]; late.click(); expect(g.arms[0][kind]).toBe(false);
+  }
+});
+test("weapons cannot be changed in a duel, from the menu, or for a rider who is not playing", () => {
+  const own = (g: ReturnType<typeof ride>) => { for (const p of g.book.packs) { p.rifle = true; p.mounts = true; } return g; }, off = [0, 1].map(() => ({ rifle: false, mounts: false, ready: true }));
+  const duel = own(ride(true)), b = duel.open(1); duel.tap(1, 2); for (const kind of ["rifle", "mounts"]) { b.get("gear-" + kind)!.click(); expect(b.get("use-item")).toBeNull(); } expect(duel.arms).toEqual(off);
+  const g = own(ride()), photo = () => new Bit("img") as unknown as HTMLImageElement, row = logButtons(g.book, { ...g.set, speed: {} }, { chart: () => new Bit("canvas") as unknown as HTMLCanvasElement }, photo, () => null) as unknown as Bit;
+  row.querySelector("#book-0")!.click(); for (const kind of ["rifle", "mounts"]) { page.querySelector("#gear-" + kind)!.click(); expect(page.querySelector("#use-item")).toBeNull(); }
+  const alone = new Bit("div"); inventory({ book: g.book, set: { ...g.set, players: 1 }, photo, carried: g.carried }, { player: 1, selection: "rifle", idPrefix: "" }, alone as unknown as HTMLElement, () => {});
+  expect(alone.querySelector("#gear-rifle")).not.toBeNull(); expect(alone.querySelector("#use-item")).toBeNull(); expect(g.arms).toEqual(off);
 });
 test("the right stick moves a map only for its owner, and Fit puts the arrows away", () => {
   const g = ride(), a = g.open(0), b = g.open(1), paper = (r: typeof a) => r.root.querySelector(".map-paper")!; expect(a.get("right")!.off).toBe(true); a.get("plus")!.click(); expect(a.get("right")!.off).toBe(false); expect(b.get("right")!.off).toBe(true);
@@ -159,10 +191,20 @@ test("the arrow at the top belongs to one rider: it stays beside the gate and in
 });
 test("each rider reads their own jobs while both go on riding", () => {
   const g = ride(); g.book.packs[1].jobs = { paid: ["calf"], tricks: 2 }; const a = g.open(0), b = g.open(1); g.tap(0, 2); a.get("gear-cocoa")!.click(); a.get("jobs")!.click(); b.get("jobs")!.click(); g.frame();
-  expect([a, b].map(p => p.root.attrs.get("data-page"))).toEqual(["jobs", "jobs"]); expect(a.root.textContent).toContain("0 of 6 paid"); expect(b.root.textContent).toContain("1 of 6 paid"); expect(b.root.textContent).toContain("2 of 3"); expect(a.root.textContent).toContain("800 pts"); expect(g.c.playing).toBe(true);
+  expect([a, b].map(p => p.root.attrs.get("data-page"))).toEqual(["jobs", "jobs"]); expect(a.root.textContent).toContain("0 of 7 paid"); expect(b.root.textContent).toContain("1 of 7 paid"); expect(b.root.textContent).toContain("2 of 3"); expect(a.root.textContent).toContain("800 pts"); expect(g.c.playing).toBe(true);
   const ids = page.all.map(e => e.id).filter(Boolean); expect(new Set(ids).size).toBe(ids.length);
   b.get("job-trout")!.click(); g.frame(); expect(b.get("job-trout")!.textContent).toContain("Deepwater rod"); expect(b.lit()).toBe("job-trout"); expect(a.get("job-trout")!.textContent).not.toContain("Deepwater rod");
-  g.sleds[0].drink = 40; a.p.tick(60); a.p.tick(61); g.book.packs[0].jobs = { paid: ["race"] }; a.p.tick(62); expect(a.root.textContent).toContain("1 of 6 paid"); g.tap(0, 2); expect(a.root.attrs.get("data-page")).toBe("map"); expect(b.root.attrs.get("data-page")).toBe("jobs");
+  g.sleds[0].drink = 40; a.p.tick(60); a.p.tick(61); g.book.packs[0].jobs = { paid: ["race"] }; a.p.tick(62); expect(a.root.textContent).toContain("1 of 7 paid"); g.tap(0, 2); expect(a.root.attrs.get("data-page")).toBe("map"); expect(b.root.attrs.get("data-page")).toBe("jobs");
+});
+
+test("the board shows a rider's own two legends, also after the job is paid", () => {
+  const url = (s: string) => "data:image/jpeg;base64," + s, saved = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => k === "cabin-racer-photos" ? JSON.stringify([{ yeti: url("AAAA"), bigfoot: url("BBBB") }, { yeti: url("CCCC") }]) : null, setItem() {} } });
+  try {
+    const g = ride(); g.book.packs[0].jobs = { paid: ["legends"], legends: ["yeti", "bigfoot"] }; g.book.packs[1].jobs = { legends: ["yeti"] };
+    const pictures = [0, 1].map(i => { const p = g.open(i); p.get("jobs")!.click(); return p.get("job-legends")!.querySelectorAll("img").map(e => [e.attrs.get("alt"), e.attrs.get("src")]); });
+    expect(pictures).toEqual([[["Yeti", url("AAAA")], ["Bigfoot", url("BBBB")]], [["Yeti", url("CCCC")]]]);
+  } finally { if (saved) Object.defineProperty(globalThis, "localStorage", saved); else Reflect.deleteProperty(globalThis, "localStorage"); }
 });
 
 test("each live valley map follows its own guide, including arrival while open", () => {
@@ -180,4 +222,34 @@ test("each live valley map follows its own guide, including arrival while open",
   right.destination = undefined;
   b.p.tick(1);
   expect(b.get("slo")!.attrs.get("aria-pressed")).toBe("false");
+});
+test("Triangle places a pin for the rider who presses it only, and it stays off the other rider's minimap", () => {
+  const g = ride(), one: Pinned = {}, two: Pinned = {}, a = g.open(0, one), b = g.open(1, two), TRIANGLE = 3;
+  for (const { root } of [a, b]) for (const k of [".whole", ".map-paper"]) root.querySelector(k)!.getBoundingClientRect = () => ({ x: 0, y: 0, width: 300, height: 300, left: 0, top: 0, right: 300, bottom: 300 });
+  g.tap(0, TRIANGLE); expect(a.get("pin")!.textContent).toBe("Pin here"); expect(b.get("pin")!.textContent).toBe("Place pin"); expect(one.pin).toBeUndefined();
+  expect([a.get("right")!.off, b.get("right")!.off]).toEqual([false, true]); a.get("right")!.click(); a.get("down")!.click();
+  g.tap(0, TRIANGLE); expect(one.pin!.x).toBeCloseTo(400 * .05 / .3); expect(one.pin!.z).toBeCloseTo(300 * .05 / .3); expect(two.pin).toBeUndefined(); expect([a.get("pin")!.textContent, a.get("unpin")!.hidden, b.get("unpin")!.hidden]).toEqual(["Move pin", false, true]);
+});
+test("a pin is on its own rider's minimap, on the rim when far, and on the whole map but not twice on the live one", () => {
+  const world = { level: {}, track: { x: [100], z: [0] }, cols: 100, rows: 100, cell: 8.2, x0: 0, z0: 0, roads: [], houses: [] } as unknown as World, map = new Map2(world), DOT = 8.2;
+  const canvas = () => { const c = new Bit("canvas"); c.setAttribute("class", "x"); return c; }, minis = [canvas(), canvas()], me = (player: 1 | 2): Dot => ({ x: 0, z: 0, color: "#fff", r: 11, player });
+  map.pins = [{ pin: { x: 30 * DOT, z: 0 } }, {}]; const draw = () => { for (const m of minis) m.drawn = []; map.draw([me(1), me(2)], ([1, 2] as const).map(player => ({ player, map: minis[player - 1] as unknown as HTMLCanvasElement }))); return minis.map(m => m.drawn.map(d => Math.round(d[0]))); };
+  let [first, second] = draw(); expect(first).toContain(140); expect(second).not.toContain(140);
+  map.pins[0].pin = { x: 5000 * DOT, z: 0 }; [first, second] = draw(); expect(first).toContain(207); expect(second).not.toContain(207);
+  map.pins[0].pin = { x: 37 * DOT, z: 9 }; const whole = canvas(), live = canvas(); map.full(undefined, whole as unknown as HTMLCanvasElement); map.live(1, live as unknown as HTMLCanvasElement);
+  expect(whole.drawn.map(d => Math.round(d[0]))).toContain(37); expect(live.drawn.map(d => Math.round(d[0]))).not.toContain(37);
+});
+test("the pin sign stays up close, far, behind and beside the destination sign, and goes only with the pin", () => {
+  const hud = new Hud("Ann", () => {}, 1), [guide, pin] = (hud.root as unknown as Bit).querySelectorAll(".next"), at = (far: number, side = 0, x = side * .84) => ({ x, y: .2, side, far }), has = (k: string) => pin.classList.contains(k), text = (e: Bit) => e.textContent.trim();
+  hud.next(null, "", 30, at(3)); expect([pin.hidden, text(pin)]).toEqual([false, "3 yd Pin"]); expect(guide.hidden).toBe(true); expect(has("under")).toBe(false);
+  hud.next(null, "", 30, at(8000, -1)); expect([pin.hidden, has("left"), text(pin)]).toEqual([false, true, "5.0 mi Pin"]);
+  hud.next(at(400, -1), "Cabin", 30, at(8000, -1)); expect([guide.hidden, text(guide), has("under"), has("left")]).toEqual([false, "440 yd Cabin", true, true]);
+  hud.next(at(400, -1), "Cabin", 30, at(8000, 1)); expect([has("under"), has("right")]).toEqual([false, true]); hud.next(at(400, -1), "Cabin"); expect([pin.hidden, guide.hidden]).toEqual([true, false]);
+});
+test("from the flight ceiling straight above, or facing away, the pin still has a place inside the picture", () => {
+  const cam = new PerspectiveCamera(60, 568 / 320, .1, 9000);
+  for (const [px, py, pz, tx, tz] of [[0, 330, 0, 0, -100], [0, 330, 40, 0, -100], [0, 2, 50, 0, 100], [900, 330, 0, 1000, 0]]) {
+    cam.position.set(px, py, pz); cam.lookAt(tx, py, tz); cam.updateMatrixWorld(); const m = mark(0, 3, 0, { x: px, z: pz }, cam);
+    expect(Math.abs(m.x)).toBeLessThanOrEqual(.84); expect(m.y).toBeGreaterThanOrEqual(-.1); expect(m.y).toBeLessThanOrEqual(.62); expect(m.far).toBeCloseTo(Math.hypot(px, pz), 6);
+  }
 });

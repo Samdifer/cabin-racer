@@ -20,6 +20,7 @@ export type MatchEvent =
   | { kind: "kill"; by: number; seat: number }
   | { kind: "respawn"; seat: number; zone: Zone }
   | { kind: "win"; by: number };
+export type ShotEvent = Extract<MatchEvent, { kind: "fire" | "launch" | "spark" | "boom" }>;
 export type Obstacle = (a: Vec, b: Vec) => number;
 
 const GUNS: Record<Stance, { damage: number; every: number; speed: number; yawTolerance: number; pitchTolerance: number; range: number }> = {
@@ -53,6 +54,52 @@ export function beside({ x, z, yaw }: Zone, free: (x: number, z: number) => bool
   return null;
 }
 
+type Timers = Pick<Seat, "gun" | "missile">;
+interface Sink { push(e: ShotEvent): unknown }
+const rides = ({ stance }: Fighter) => stance === "sled" || stance === "air";
+function cool(t: Timers, dt: number) { t.gun = Math.max(0, t.gun - dt); t.missile = Math.max(0, t.missile - dt); }
+function pull(by: number, me: Fighter, t: Timers, shots: Shot[], out: Sink, launch: (kind: Shot["kind"], speed: number) => Vec) {
+  const gun = GUNS[me.stance];
+  if (me.fire && t.gun <= 0) { t.gun = gun.every; shots.push({ kind: "bullet", by, at: { ...me.gun }, v: launch("bullet", gun.speed), life: gun.range / gun.speed, damage: gun.damage }); out.push({ kind: "fire", by }); }
+  if (me.missile && rides(me) && t.missile <= 0) { t.missile = RELOAD; shots.push({ kind: "missile", by, at: { ...me.gun }, v: launch("missile", MISSILE.speed), life: MISSILE.life, damage: MISSILE.damage }); out.push({ kind: "launch", by }); }
+}
+function advance(s: Shot, dt: number, stop: number, out: Sink) {
+  const big = s.kind === "missile"; if (stop <= 1) { out.push({ kind: big ? "boom" : "spark", at: plus(s.at, s.v, dt * stop) }); return true; }
+  s.at = plus(s.at, s.v, dt); s.life -= dt; if (s.life <= 0 && big) out.push({ kind: "boom", at: s.at }); return s.life <= 0;
+}
+
+/** Something a practice round can meet. `fired` sees each shot leave the gun. `flew` tests up to the nearer of the wall or maximum range. It returns the fraction of this step at impact, or Infinity for a miss. */
+export interface Quarry { fired(s: Shot, me: Fighter): void; flew(s: Shot, to: Vec, wall: number): number }
+const launchVelocity = (me: Fighter, speed: number) => plus(me.v, me.aim, speed);
+export function practiceEnd(me: Fighter) {
+  const { speed, range } = GUNS[me.stance];
+  return plus(me.gun, launchVelocity(me, speed), range / speed);
+}
+export class Practice {
+  readonly shots: Shot[] = []; private timers: Pair<Timers> = [{ gun: 0, missile: 0 }, { gun: 0, missile: 0 }];
+  constructor(private blocked: Obstacle, private quarry?: Quarry) {}
+  missile(i: number) { return this.timers[i].missile; }
+  step(dt: number, riders: readonly (Fighter | null)[]): ShotEvent[] {
+    const out: ShotEvent[] = [], { shots } = this; if (dt <= 0) return out;
+    let kept = 0;
+    for (const s of shots) {
+      const to = plus(s.at, s.v, dt), wall = this.blocked(s.at, to);
+      const hit = this.quarry?.flew(s, to, Math.min(wall, s.life / dt)) ?? Infinity;
+      if (!advance(s, dt, Math.min(wall, hit), out)) shots[kept++] = s;
+    }
+    shots.length = kept;
+    this.timers.forEach((t, i) => {
+      cool(t, dt);
+      const me = riders[i];
+      if (!me || me.down || shots.length > CAP - 2) return;
+      const n = shots.length;
+      pull(i, me, t, shots, out, (_, speed) => launchVelocity(me, speed));
+      if (this.quarry) for (let k = n; k < shots.length; k++) this.quarry.fired(shots[k], me);
+    });
+    return out;
+  }
+}
+
 export class Match {
   phase: "countdown" | "active" | "victory" = "countdown"; count = COUNT; winner = -1; shots: Shot[] = [];
   seats: Pair<Seat> = [0, 1].map((): Seat => ({ phase: "alive", kills: 0, deaths: 0, hp: HP, wait: 0, shield: SHIELD, gun: 0, missile: 0, locked: false, last: null })) as Pair<Seat>;
@@ -67,7 +114,7 @@ export class Match {
     for (const shot of this.shots.splice(0)) { const spent = this.fly(shot, dt, fighters, out); if (!spent) this.shots.push(shot); else if (this.over) break; }
     if (this.over) { this.shots = []; return out; }
     this.seats.forEach((s, i) => {
-      s.gun = Math.max(0, s.gun - dt); s.missile = Math.max(0, s.missile - dt); s.shield = Math.max(0, s.shield - dt); s.locked = false;
+      cool(s, dt); s.shield = Math.max(0, s.shield - dt); s.locked = false;
       if (s.phase === "alive" && !fighters[i].down) this.shoot(i, fighters, out);
     });
     const spots: { x: number; z: number }[] = fighters.map(f => f.at);
@@ -79,17 +126,16 @@ export class Match {
   }
   private get over() { return this.phase === "victory"; }
   private shoot(i: number, fighters: Pair<Fighter>, out: MatchEvent[]) {
-    const me = fighters[i], foe = fighters[1 - i], s = this.seats[i], gun = GUNS[me.stance], rides = me.stance === "sled" || me.stance === "air", gap = from(me.gun, foe.at), far = size(gap), across = Math.abs(wrapAngle(bearing(gap) - bearing(me.aim))), up = Math.abs(rise(gap) - rise(me.aim));
-    const seen = this.seats[1 - i].phase === "alive" && !foe.down && far < Math.max(gun.range, rides ? MISSILE.range : 0) && this.blocked(me.gun, foe.at) > 1;
+    const me = fighters[i], foe = fighters[1 - i], s = this.seats[i], gun = GUNS[me.stance], gap = from(me.gun, foe.at), far = size(gap), across = Math.abs(wrapAngle(bearing(gap) - bearing(me.aim))), up = Math.abs(rise(gap) - rise(me.aim));
+    const seen = this.seats[1 - i].phase === "alive" && !foe.down && far < Math.max(gun.range, rides(me) ? MISSILE.range : 0) && this.blocked(me.gun, foe.at) > 1;
     const body = Math.atan2(foe.r, far), within = (g: { yawTolerance: number; pitchTolerance: number; range: number }) => seen && far < g.range && across < g.yawTolerance + body && up < g.pitchTolerance + body;
     s.locked = within(gun);
-    const launch = (speed: number, led: boolean) => {
-      if (!led) return plus(me.v, me.aim, speed);
+    const launch = (kind: Shot["kind"], speed: number) => {
+      if (!(kind === "bullet" ? s.locked : within(MISSILE))) return plus(me.v, me.aim, speed);
       const drift = from(me.v, foe.v); let to = gap; for (let k = 0; k < 8; k++) to = plus(gap, drift, size(to) / speed); return plus(me.v, unit(to), speed);
     };
-    if (this.shots.length >= CAP) return;
-    if (me.fire && s.gun <= 0) { s.gun = gun.every; s.shield = 0; this.shots.push({ kind: "bullet", by: i, at: { ...me.gun }, v: launch(gun.speed, s.locked), life: gun.range / gun.speed, damage: gun.damage }); out.push({ kind: "fire", by: i }); }
-    if (me.missile && rides && s.missile <= 0) { s.missile = RELOAD; s.shield = 0; this.shots.push({ kind: "missile", by: i, at: { ...me.gun }, v: launch(MISSILE.speed, within(MISSILE)), life: MISSILE.life, damage: MISSILE.damage }); out.push({ kind: "launch", by: i }); }
+    const before = this.shots.length; if (before >= CAP) return;
+    pull(i, me, s, this.shots, out, launch); if (this.shots.length > before) s.shield = 0;
   }
   private fly(s: Shot, dt: number, fighters: Pair<Fighter>, out: MatchEvent[]) {
     const seat = 1 - s.by, foe = fighters[seat], target = this.seats[seat], there = target.phase === "alive" && !foe.down, big = s.kind === "missile";
@@ -100,13 +146,11 @@ export class Match {
     const next = plus(s.at, s.v, dt), wall = this.blocked(s.at, next), was = target.last ?? foe.at, foeAt = (k: number) => plus(was, from(was, foe.at), k);
     const exposed = (at: Vec, k: number) => [0, HEAD].some(up => { const body = foeAt(k); return this.blocked(at, { ...body, y: body.y + up }) > 1; });
     let hit = there ? meet(s.at, next, was, foe.at, foe.r + (big ? MISSILE.fuse : 0)) : Infinity; if (hit <= wall && hit <= 1 && !exposed(plus(s.at, s.v, dt * hit), hit)) hit = Infinity;
-    const k = Math.min(wall, hit);
-    if (k <= 1) {
-      const at = plus(s.at, s.v, dt * k); out.push({ kind: big ? "boom" : "spark", at });
-      if (hit <= wall) this.hurt(s.by, s.damage, at, out); else if (big && there && size(from(at, foeAt(k))) < MISSILE.near && exposed(plus(at, unit(s.v), -BEFORE), k)) this.hurt(s.by, MISSILE.splash, at, out);
-      return true;
-    }
-    s.at = next; s.life -= dt; if (s.life <= 0 && big) out.push({ kind: "boom", at: next }); return s.life <= 0;
+    const k = Math.min(wall, hit), spent = advance(s, dt, k, out);
+    if (k > 1) return spent;
+    const at = plus(s.at, s.v, dt * k);
+    if (hit <= wall) this.hurt(s.by, s.damage, at, out); else if (big && there && size(from(at, foeAt(k))) < MISSILE.near && exposed(plus(at, unit(s.v), -BEFORE), k)) this.hurt(s.by, MISSILE.splash, at, out);
+    return true;
   }
   private hurt(by: number, amount: number, at: Vec, out: MatchEvent[]) {
     const seat = 1 - by, s = this.seats[seat], damage = s.shield > 0 ? 0 : amount; s.hp = Math.max(0, s.hp - damage); out.push({ kind: "hit", by, seat, at, damage }); if (s.hp > 0) return;

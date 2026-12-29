@@ -7,6 +7,7 @@ import { person, type Pose } from "./figure";
 import type { Look } from "./rider";
 import { Flight } from "./flight";
 import { Freestyle, type Landing } from "./freestyle";
+import { clearFloor, HEADROOM, isGarage } from "./garage";
 import { AHEAD, tilt } from "./gaze";
 import { type Mount, SADDLE } from "./horse";
 import type { Input } from "./sim";
@@ -14,7 +15,7 @@ import { clamp, damp, follow, smooth, wrapAngle } from "./util";
 import { frame, shape } from "./rig";
 import { wing, WING } from "./steed";
 import { CHAIRS, PORCH_Z } from "./porch";
-import { edge, height, ICE, key, kindAt, wall, type World } from "./world";
+import { edge, height, type House, ICE, key, kindAt, wall, type World } from "./world";
 
 const SIZE = 0.7, R = 0.5, BODY = plastic();
 /** The stove and the two rocking chairs, in cabin metres: x, z and how close you get. */
@@ -22,12 +23,26 @@ const FURNITURE = [[2.8, 2, 1.6], ...CHAIRS.map(x => [x, PORCH_Z, 1.35])];
 /** On skis: gravity, how fast a push or skating gets you on the flat, and how hard you may hit a tree and stay up. */
 const G = 18, PUSH = 11, STAND = 10;
 const EDGE = 70;
+const RIDGE = 10.6, CLEAR = 0.5, CLOSE = 2.5;
+export type ViewBox = Pick<House, "x" | "y" | "z" | "yaw" | "w" | "d"> & { halfHeight?: number; open?: () => boolean };
+function toHouse(h: ViewBox, from: THREE.Vector3, dir: THREE.Vector3) {
+  const c = Math.cos(h.yaw), s = Math.sin(h.yaw), x = from.x - h.x, z = from.z - h.z; let enter = -Infinity, leave = Infinity;
+  for (const [p, d, half] of [[x * c - z * s, dir.x * c - dir.z * s, h.w / 2], [x * s + z * c, dir.x * s + dir.z * c, h.d / 2], [from.y - h.y, dir.y, h.halfHeight ?? RIDGE]]) {
+    const gap = Math.abs(p) - half, r = half + (gap > 0 ? Math.min(CLEAR, gap / 2) : CLEAR);
+    if (Math.abs(d) < 1e-9) { if (Math.abs(p) >= r) return Infinity; continue; }
+    enter = Math.max(enter, -p / d - r / Math.abs(d)); leave = Math.min(leave, -p / d + r / Math.abs(d));
+  }
+  return enter > 0 && enter <= leave ? enter : Infinity;
+}
 /** A rider on foot. Turns with left and right, walks with forward and back, hops with the drift key. With two sticks (`dual`) the right one turns the view and the left one walks wherever you point it on the screen. On skis the hill does the work. */
 export class Walker {
   x = 0; y = 0; z = 0; yaw = 0; vy = 0; private pace = 0; private stride = 0; private spin = 0; private pressed = false; readonly mesh: THREE.Mesh; onFoot = false; private ground = true; private seg = new THREE.Line3(); private box = new THREE.Box3(); private ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0)); private feet: THREE.BufferGeometry; private skier: (pose?: "ski"|"grab"|"tuck"|"rest") => THREE.BufferGeometry; private rider: () => THREE.BufferGeometry; /** The horse, bear or moose under this walker. */ mount: Mount | null = null; /** That horse, flying. */ flight: Flight | null = null; /** What it flew into, until somebody looks. */ struck: Flight["hit"] = null; private wings: THREE.Mesh[] | null = null; /** Playing with a controller. */ dual = false; strafing = false; private side = 0;
   private rails: ParkRail[];
   private slide: {rail: ParkRail; start:number; along:number; speed:number; lean:number} | null = null;
   readonly meal = { seconds: 0 };
+  /** Releases this rider's room or seat if a rescue or a reset moves them. */
+  sheltered?: () => void;
+  entrances: readonly ViewBox[] = [];
   tricks = new Freestyle();
   trick: Landing | null = null;
   private turn = new THREE.Euler();
@@ -43,14 +58,14 @@ export class Walker {
     this.mesh.geometry = this.skier("rest");
     this.mesh.position.set(x,y,z); this.mesh.rotation.set(0,-yaw,0);
   }
-  put(x: number, z: number, yaw: number, y = -1e9) { this.saddle(null); this.mesh.geometry = this.feet; this.x = x; this.z = z; this.yaw = yaw; this.y = Math.max(y, height(this.w, x, z)); this.vy = this.pace = this.side = this.spin = 0; this.ground = true; this.onFoot = this.mesh.visible = true; this.ski(false); this.fresh = true; }
+  put(x: number, z: number, yaw: number, y = -1e9) { this.sheltered?.(); this.sheltered = undefined; this.saddle(null); this.mesh.geometry = this.feet; this.yaw = yaw; this.y = Math.max(y, height(this.w, x, z)); [this.x, this.z] = clearFloor(x, this.y - this.cabin.y, z); this.vy = this.pace = this.side = this.spin = 0; this.ground = true; this.onFoot = this.mesh.visible = true; this.ski(false); this.fresh = true; }
   /** Get on a mount, or off to its left. */
   saddle(h: Mount | null) { const was = this.mount; if (was) { this.flight = was.air = null; this.spread(0); was.seated(false); this.x = was.x - Math.cos(was.yaw) * was.side; this.z = was.z - Math.sin(was.yaw) * was.side; } this.mount = h; if (h) { this.ski(false); h.seated(true); this.x = h.x; this.z = h.z; this.yaw = h.yaw; } if (was || h) { this.pace = this.spin = this.vy = 0; this.mesh.geometry = h ? this.rider() : this.feet; } }
-  leave() { this.saddle(null); this.onFoot = this.mesh.visible = false; this.ski(false); }
+  leave() { this.sheltered?.(); this.sheltered = undefined; this.saddle(null); this.onFoot = this.mesh.visible = false; this.ski(false); }
   get speed() { return this.skis ? Math.hypot(this.vx, this.vz) : Math.hypot(this.pace, this.side); }
   get flying() { return !this.ground; }
   /** Room to ski: anywhere but in and around the cabin. */
-  get open() { return !this.inside() && !this.mount && this.lodge?.ground(this.x, this.z) == null; }
+  get open() { return !this.sheltered && !this.inside() && !this.mount && this.lodge?.ground(this.x, this.z) == null; }
   /** Put the skis on or take them off. */
   ski(on: boolean) { if (on === this.skis) return; const fx = Math.sin(this.yaw), fz = -Math.cos(this.yaw); if (on) { this.vx = fx * this.pace; this.vz = fz * this.pace; } else { this.pace = clamp(this.vx * fx + this.vz * fz, -5, 15); this.vx = this.vz = 0; } this.skis = on; this.slide = null; this.tricks = new Freestyle(); this.trick = null; this.down = this.carve = this.climb = this.tilt = this.lean = 0; this.mesh.geometry = on ? this.skier() : this.feet; }
   /** The view is yours alone: it does not swing back behind you. */ get free() { return (this.dual || this.strafing) && !this.skis && !this.flight; }
@@ -95,7 +110,7 @@ export class Walker {
       this.vy = 9.5 + (this.inside() || dt <= 0 ? 0 : clamp((floor - from) / dt, 0, 9));
       this.y = Math.max(this.y, floor); this.ground = false;
     }
-    this.vy -= 25 * dt; this.y += this.vy * dt; if (this.y <= floor + (this.ground && this.vy <= 0 ? 0.55 : 0)) { this.y = this.ground || this.y < floor ? floor + (this.y - floor) * Math.exp(-22 * dt) : floor; this.vy = 0; this.ground = true; } else this.ground = false;
+    this.vy -= 25 * dt; this.y += this.vy * dt; if (this.inGarage && this.y > this.cabin.y + HEADROOM) { this.y = this.cabin.y + HEADROOM; this.vy = Math.min(0, this.vy); } if (this.y <= floor + (this.ground && this.vy <= 0 ? 0.55 : 0)) { this.y = this.ground || this.y < floor ? floor + (this.y - floor) * Math.exp(-22 * dt) : floor; this.vy = 0; this.ground = true; } else this.ground = false;
     this.stride += this.speed * dt * 1.7; const gait = this.ground ? Math.min(1, this.speed / 5) : 0; this.mesh.position.set(this.x, this.y + (1 - Math.cos(this.stride * 2)) * 0.06 * gait, this.z); this.mesh.rotation.set(0, -this.yaw, Math.sin(this.stride) * 0.08 * gait);
   }
   /** Take off on this horse, or glide down again. */
@@ -292,16 +307,20 @@ export class Walker {
       this.cabin.bvh.shapecast({ intersectsBounds: b => b.intersectsBox(this.box), intersectsTriangle: t => { const d = t.closestPointToSegment(s, tp, cp); if (d < R) { const dx = cp.x - tp.x, dz = cp.z - tp.z, l = Math.hypot(dx, dz); if (l > 1e-4 && R - d > deep) { deep = R - d; px = dx / l; pz = dz / l; } } return false; } });
       if (deep <= 0) break; this.x += px * deep; this.z += pz * deep;
     }
-    if (y > 4 && y < 8) for (const [cx, cz, r] of this.cabin.tree ? [...FURNITURE, this.cabin.tree] : FURNITURE) { const dx = this.x - cx, dz = this.z - cz, d = Math.hypot(dx, dz); if (d < r && d > 0) { this.x = cx + (dx / d) * r; this.z = cz + (dz / d) * r; } }
+    const round = (cx: number, cz: number, r: number) => { const dx = this.x - cx, dz = this.z - cz, d = Math.hypot(dx, dz); if (d < r && d > 0) { this.x = cx + (dx / d) * r; this.z = cz + (dz / d) * r; } };
+    if (y > 4 && y < 8) for (const [cx, cz, r] of this.cabin.tree ? [...FURNITURE, this.cabin.tree] : FURNITURE) round(cx, cz, r);
+    for (const f of this.cabin.fixtures ?? []) if (y > f.y - 1 && y < f.y + 3) round(f.x, f.z, f.r);
     const D = Cabin.STAIRS, dz = this.z - D.door + 0.7; if (this.cabin.open < 0.4 && y > 4 && y < 9 && Math.abs(this.x - D.x) < 1.7 && Math.abs(dz) < R) this.z += Math.sign(dz || 1) * R - dz;
   }
   /** Standing in the upper room. */
   get upstairs() { const F = Cabin.FLOOR, y = this.y - this.cabin.y; return this.onFoot && y > F.y - 0.5 && y < F.y + 5 && this.x > F.x0 && this.x < F.x1 && this.z > F.z0 && this.z < F.z1; }
+  get inGarage() { return this.onFoot && !this.mount && isGarage(this.x, this.y - this.cabin.y, this.z); }
   get inLodge() { return this.onFoot && !this.mount && !!this.lodge?.contains(this.x, this.z); }
-  get indoors() { return this.upstairs || this.inLodge; }
-  get atEyes() { return this.room < 2.5 && !this.mount && this.lodge?.near(this.x, this.z); }
+  get indoors() { return !!this.sheltered || this.upstairs || this.inGarage || this.inLodge; }
+  /** The camera is too close to show you, so whoever draws this view leaves you out. */
+  get atEyes() { return this.walled || this.room < CLOSE && !this.mount && !!this.lodge?.near(this.x, this.z); }
   /** Where the camera is: behind you at `camYaw`, `eye` for its height, `room` for how far back, `lift` over a rise in the ground, `cosy` from outdoors (0) to indoors (1). The last frame's `was` keeps the distance steady. */
-  private camYaw = 0; private eye = 0; private room = 0; private lift = 0; private cosy = 0; private run = 0; /** Up on a horse, 0 to 1. */ private high = 0; /** What your hands are working on: the camera steps to one side to show it. */ focus: THREE.Vector3 | null = null; private work = new THREE.Vector3(); private aside = 0; private hand = 1; private was = { yaw: 0, y: 0, free: false }; private fresh = true;
+  private camYaw = 0; private eye = 0; private room = 0; private short = 0; private walled = false; private lift = 0; private cosy = 0; private run = 0; /** Up on a horse, 0 to 1. */ private high = 0; /** What your hands are working on: the camera steps to one side to show it. */ focus: THREE.Vector3 | null = null; private work = new THREE.Vector3(); private aside = 0; private hand = 1; private was = { yaw: 0, y: 0, free: false }; private fresh = true;
   look(cam: THREE.PerspectiveCamera, dt: number, aspect: number, back: boolean, gaze: { yaw: number; pitch: number } = AHEAD) {
     const free = this.free; if (free !== this.was.free) { this.camYaw = this.yaw + wrapAngle(this.camYaw - this.yaw); this.was.free = free; } const v = this.speed, way = this.skis && v > 6 ? this.yaw + clamp(wrapAngle(Math.atan2(this.vx, -this.vz) - this.yaw), -0.7, 0.7) * 0.6 : this.yaw, yaw = way + (back ? Math.PI : 0), snap = this.fresh; if (snap) { this.camYaw = this.was.yaw = yaw; this.eye = this.was.y = this.y; this.cosy = this.indoors ? 1 : 0; this.lift = this.run = 0; }
     /* A flick to look back is a jump, not a turn: only real turning is trailed. */ const turned = Math.abs(yaw - this.was.yaw) > 1; if (!free) this.camYaw = follow(this.camYaw, turned ? yaw : this.was.yaw, yaw, 5.5, dt); else if (gaze !== AHEAD) { this.camYaw += gaze.yaw; gaze.yaw = 0; } this.eye = follow(this.eye, Math.abs(this.y - this.was.y) > 3 ? this.y : this.was.y, this.y, this.skis ? 11 : 7, dt); this.was.yaw = yaw; this.was.y = this.y;
@@ -318,6 +337,15 @@ export class Walker {
     if (this.lodge && this.lodge.ground(to.x, to.z) !== null && this.inLodge)
       cam.position.y = Math.min(cam.position.y, this.lodge.floor + 4.5);
     cam.up.set(0, 1, 0); this.aim.set(this.x + s * ahead, head + rise, this.z - c * ahead).lerp(this.work, this.aside * 0.7); cam.lookAt(this.aim); frame(cam, 62 + 12 * this.cosy + 16 * this.run, aspect); this.fresh = false;
+    const sight = to.subVectors(cam.position, from), long = sight.length(); sight.normalize(); let clear = Infinity;
+    for (const h of this.w.nearbyHouses(this.x, this.z)) clear = Math.min(clear, toHouse(h, from, sight));
+    for (const h of this.entrances) {
+      if (Math.abs(h.x - this.x) > 24 || Math.abs(h.z - this.z) > 24 || h.open?.() === false) continue;
+      clear = Math.min(clear, toHouse(h, from, sight));
+    }
+    this.short = Math.max(snap || this.short < 0.01 ? 0 : this.short * Math.exp(-3.5 * dt), long - (clear < CLOSE ? 0 : clear));
+    this.walled = long - this.short < CLOSE && (this.short > 0 || !this.inside() && !this.mount);
+    if (this.short > 0) { cam.position.addScaledVector(sight, -Math.min(this.short, long)); cam.position.y = Math.max(cam.position.y, height(this.w, cam.position.x, cam.position.z) + 0.4); }
   }
   private aim = new THREE.Vector3();
   /** Where the eyes are, for the binoculars. */

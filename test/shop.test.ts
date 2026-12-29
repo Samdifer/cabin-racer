@@ -1,7 +1,7 @@
 import { afterAll, expect, setDefaultTimeout, test } from "bun:test";
 import { gunzipSync } from "bun";
 import { PerspectiveCamera } from "three";
-import type { Cabin } from "../src/cabin";
+import { Cabin } from "../src/cabin";
 import { Walker } from "../src/walk";
 import { plates } from "../src/gear";
 import { logButtons } from "../src/journal";
@@ -15,7 +15,7 @@ import { around } from "../src/spots";
 import { layTrack } from "../src/track";
 import type { Settings } from "../src/ui";
 import { VALLEY } from "../src/valley";
-import { buildWorld } from "../src/world";
+import { buildWorld, kindAt, TRACK } from "../src/world";
 setDefaultTimeout(60_000);
 
 class Bit {
@@ -191,6 +191,30 @@ test("the lodge stops skis and sleds without blocking either SLO finish", () => 
           throw new Error(`${route} blocked by ${c.x},${c.z}`);
       }
     }
+  }
+});
+
+test("free play in both valleys opens in front of the porch with a clear ride out", () => {
+  const { x: doorX, door, foot, z: stairs } = Cabin.STAIRS;
+  for (const w of [fantasy, real]) for (const [seat, split] of [[0, false], [0, true], [1, true]] as const) {
+    const at = freeStart("cabin", seat, split), why = `${w.level.id} rider ${seat + 1}`;
+    expect(at.z, why).toBeLessThan(stairs - 10);
+    expect(kindAt(w, at.x, at.z), `${why} starts off the race track`).not.toBe(TRACK);
+    for (const [x, z] of [[doorX, door], [foot, stairs]]) for (let k = 0; k <= 1; k += 0.05)
+      expect(around(w, at.x + (x - at.x) * k, at.z + (z - at.z) * k, 2), `${why} sees the porch`).toHaveLength(0);
+    const sim = new Sim(w), sled = makeSled(0, { human: 0 }), house = { y: w.cabinY } as Cabin;
+    sim.startRide([sled]); sim.put(sled, at.x, at.z, at.yaw);
+    sim.solids.push({ x: 0, z: 0, r: 18, soft: s => Cabin.prototype.block.call(house, s) });
+    let off = 0, trees = 0;
+    for (let t = 0; t < 3; t += DT) {
+      sim.step([{ ...idle(), throttle: 1 }]);
+      off = Math.max(off, Math.abs((sled.x - at.x) * Math.cos(at.yaw) + (sled.z - at.z) * Math.sin(at.yaw)));
+      trees += around(w, sled.x, sled.z, 2.4).length;
+    }
+    expect(trees, `${why} rides clear of trees`).toBe(0);
+    expect(off, `${why} rides straight`).toBeLessThan(0.5);
+    expect(sled.dead, why).toBe(0);
+    expect(Math.hypot(sled.x - at.x, sled.z - at.z), why).toBeGreaterThan(60);
   }
 });
 
