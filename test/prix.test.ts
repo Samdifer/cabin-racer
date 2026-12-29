@@ -125,10 +125,11 @@ test("the Play page leads to the cups on a computer and a phone, and Back return
       chart() {}, journals: () => new Bit("div") as unknown as HTMLElement, map: new Bit("canvas") as unknown as HTMLElement, volume() {}, radio() {}, play: m => { calls.push(m); }, rider() {}, track() {}, changed() {}, click() {}, kinds: () => ["keys"], device: () => device as Device,
       prix: { label: () => nextUp(prix, 1), open: () => { calls.push("open"); }, leave: () => { calls.push("leave"); }, page: draw => cupPage(prix, pageFor({ leg: at, pick: l => { at = l; draw(); }, start: () => { calls.push("start"); } })) },
     };
-    show(menu(s, actions)); expect(get("go-prix").textContent).toContain("Timber Cup"); fire("go-prix"); expect(focus?.id).toBe("prix-start");
+    show(menu(s, actions)); fire("more-modes"); expect(get("go-prix").textContent).toContain("Timber Cup"); fire("go-prix"); expect(focus?.id).toBe("prix-start");
     fire("cup-ice", "change"); expect(at.track).toBe("park"); fire("leg-iceway", "change"); expect(at.track).toBe("iceway"); fire("prix-start");
     expect(page.all.filter(e => e.attrs.get("class") === "back").length).toBe(1);
     fire("lobby-back"); expect(focus?.id).toBe("go-prix"); expect(calls).toEqual(["open", "start", "leave"]);
+    fire("lobby-back"); expect(focus?.id).toBe("more-modes");
     show(menu(s, actions, "prix")); expect(get("prix-start").textContent).toContain("Race "); expect(calls.at(-1)).toBe("open"); fire("lobby-back"); expect(calls.at(-1)).toBe("leave"); expect(s).toEqual(before);
   }
 });

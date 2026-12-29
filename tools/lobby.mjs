@@ -24,6 +24,7 @@ try {
   await p.waitForSelector(".postcard img");
   await p.waitForFunction("document.querySelector('.postcard img').naturalWidth>0");
   await shot("home");
+  await p.click("#choose-course");
   const sample=await p.evaluate(async ()=>{
     const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
     const tracks=Array.from(document.querySelectorAll("input[name=track]"), t=>t.value);
@@ -46,9 +47,15 @@ try {
   console.log(label,sample);
   assert.equal(sample.seen.length,sample.count);
   assert.equal(sample.terrain,false); assert.equal(sample.decodes,0); assert.equal(sample.gl,0);
-  const track=async id=>p.locator('#track-'+id).click();
+  await p.click("#lobby-back");
+  const track=async id=>{
+    await p.click("#choose-course");
+    await p.locator("#track-"+id).click();
+    await p.click("#lobby-back");
+  };
   await track("quay"); await shot("quay");
   await p.keyboard.press("m"); await p.waitForSelector("#map-screen img"); await shot("map");
+  await p.click("#map-journals");
   for (let i=0;i<4;i++) {
     await p.click("#map-book-"+i); await p.waitForSelector(".logbook"); await shot("book"+i);
     await p.click(".logbook .back");
@@ -86,6 +93,7 @@ try {
   }
   if(process.env.MENU_ONLY)process.exitCode=0;
   else if (process.env.SKI) {
+    await p.click("#more-modes");
     await p.click("#go-ski");
     await p.waitForSelector("#name",{timeout:120000});
     await p.waitForSelector("#load",{state:"detached"});

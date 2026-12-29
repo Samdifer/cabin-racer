@@ -9,7 +9,7 @@
 - **Extra Easy** gives you the front row and a 3¼-second head start on the ground. Rivals ride slowly and skip boost and snowballs. In the sky they keep enough speed to stay aloft. Quick is still the default.
 - **Steer Assist** nudges you back toward the trail near an edge. A teal arrow by the speedometer shows which way. Turn it on separately for each rider in **Race setup** or in Pause. It stays off in Free Ride and in the air.
 - **Ring race** takes one or two riders around the Whole Valley in the air. Chase 53 rings above Fantasy’s crests, lake slaloms and dam, or fly the 56-ring summit climb and west-face dive in Realistic. Smaller rings demand precision. Wider rings let you turn or dive at speed. Gold refills boost, blue gives an extra burst, and some rings swing sideways. Missing a ring slows you down and empties the boost bar. A crash relaunches you at the previous ring. The last ring finishes the race.
-- **Race speed.** Canyon Rush and Whole Valley Fantasy start at 500 mph. The other maps start at Standard. Use **500 mph races** on Play to override the setting for the selected map. Both players and the computer riders use the same speed class, including in Ring race. You don't need a tune. Horses run at Standard. Local records and online leaderboards keep the two classes separate.
+- **Race speed.** Canyon Rush and Whole Valley Fantasy start at 500 mph. The other maps start at Standard. Use **500 mph races** in **Race setup** to override the setting for the selected map. Both players and the computer riders use the same speed class, including in Ring race. You don't need a tune. Horses run at Standard. Local records and online leaderboards keep the two classes separate.
 - **PvP** puts two players on one screen at The Quay. Fight on foot, on the sled or in the air. The first to 15 kills wins. A crash costs time but gives nobody a point. You come back away from your opponent, shielded for three seconds or until you shoot. It works with two controllers, the two halves of a keyboard, or one of each. Scores, records and finds do not change, everybody rides a standard snowmobile, and trees do not stop shots.
 
 | Track | Lap | What is there |
@@ -36,21 +36,21 @@ These three snowmobile courses have separate records for each speed and lap coun
 
 **Whole Valley Realistic** (`#real`) follows snow-covered roads past Clark, the state park visitor center, the marina and Hahns Peak Village. Races start at Bob and Dody’s. The **Park circuit** returns to the cabin after 33.9 km. **SLO by road** covers 9.8 km and **SLO single-track** covers 6.5 km, with narrow grooves along the lakeshore. Each route is a single race with its own records. The full map has zoom, drag and shortcuts to major places.
 
-- **Free ride start.** Select **Whole Valley Realistic**, then choose **Cabin**, [**Sand Mountain**](https://cabin-racer.vercel.app/?enter=ride&start=sand#real) or [**SLO Outpost**](https://cabin-racer.vercel.app/?enter=ride&start=slo#real) and press **Free ride**. At **Cabin**, you start on the snow in front of the porch. Accelerate to ride past the stairs, or get off to walk inside. All three starts share one continuous valley. On the map, choose **Guide to** for a bearing to any start or the **Tree fork**. Pick the same place again to clear the marker.
-- **Place a pin.** In Free Ride, open the map, choose **Place pin** and tap a spot. With a controller, press Triangle, move the ring with the right stick and press Triangle again. On a keyboard, Tab to the button, press Enter, move with the arrows and press Enter. The pink sign shows distance and direction on foot, on your sled and in flight. Choose **Move pin** or **Remove pin** to change it. Each rider has a separate pin for this ride.
-- **Bob’s cabin.** Take the stairs, step through the front door and turn right to the rifle rack. Press Use to pack your rifle. Outside, open **Map → Inventory → Rifle → Take out**. Choose **Pack away** when you want binoculars. Fire with R2, aim with the right stick and hold L2 for the scope. On the keyboard, fire with V or O and scope with Q or comma. Aim with Y B T U or I K J L. On a phone, tap Scope, aim with your left thumb and tap Fire.
-- **Bob’s garage.** Drive through the west door below the cabin and follow the yellow lines to either parking stall. Back out the way you came in. On foot, press Use at the lit weapons case on the workbench. Outside, R1 fires the guns and L1 launches a missile on your own sled or in flight. On the keyboard use V and G or O and P. On a phone tap Guns or Missile. Use **Map → Inventory → Vehicle weapons** to switch them off or on. Each rider keeps both unlocks. At the start of a new ride the rifle is packed and the vehicle weapons are off.
+- **Free ride start.** On **Play**, use **Change course** to select **Whole Valley Realistic**. Open **Change start**, choose **Cabin**, [**Sand Mountain**](https://cabin-racer.vercel.app/?enter=ride&start=sand#real) or [**SLO Outpost**](https://cabin-racer.vercel.app/?enter=ride&start=slo#real) and select **Done**. Press **Free ride**. At **Cabin**, you start on the snow in front of the porch. Accelerate to ride past the stairs, or get off to walk inside. All three starts share one continuous valley. On the map, choose **Guide to** for a bearing to any start or the **Tree fork**. Pick the same place again to clear the marker.
+- **Place a pin.** In Free Ride, open the map, choose **Place pin** and tap a spot. With a controller, press Triangle, move the ring with the right stick and press Triangle again. On a keyboard, Tab to the button, press Enter, move with the arrows and press Enter. The pink sign shows distance and direction on foot, on your sled and in flight. On the full map, select the pink distance button to see your pin again. Choose **Move pin** to put it somewhere else, **Cancel** to keep the old spot or **Clear pin** to remove it. Each rider has a separate pin for this ride.
+- **Bob’s cabin.** Take the stairs, step through the front door and turn right to the rifle rack. Press Use to pack your rifle. Outside, open **Map → Journals → Inventory → Rifle → Take out**. Choose **Pack away** when you want binoculars. Fire with R2, aim with the right stick and hold L2 for the scope. On the keyboard, fire with V or O and scope with Q or comma. Aim with Y B T U or I K J L. On a phone, tap Scope, aim with your left thumb and tap Fire.
+- **Bob’s garage.** Drive through the west door below the cabin and follow the yellow lines to either parking stall. Back out the way you came in. On foot, press Use at the lit weapons case on the workbench. Outside, R1 fires the guns and L1 launches a missile on your own sled or in flight. On the keyboard use V and G or O and P. On a phone tap Guns or Missile. Use **Map → Journals → Inventory → Vehicle weapons** to switch them off or on. Each rider keeps both unlocks. At the start of a new ride the rifle is packed and the vehicle weapons are off.
 - **Sand Mountain.** From the cabin, take the Quay to County Road 62 and follow the signs for Forest Road 42. Look for the three blue tree markers at the Floyd Creek fork. Refuel at Mill Creek, then climb the ridge or take the shorter route through Aspen Bowl. The separate Sand Mountain race track still has its own course.
 - **Read the trail map.** Choose **Sand Mountain** on the map to see both summits and the full Forest Road 480 loop. Follow 480.1A to Trail 1175 or 480.1B to Moss Quarry. Brown lines are forest roads. Red dashes show paths, blue bands show winter routes and grey dots show restricted tracks. Tap or point at a line or its printed number to highlight the trail and see its name. With a controller, zoom in and pan with the right stick to centre the line. The teal climbs are game routes.
 - **Steamboat Lake Outpost.** Get off your sled and walk through the front doors. Turn left for hot chocolate and fishing rods, right for the restaurant. A burger costs 50 points and gives you a minute of faster running. A steak costs 100 points and lasts two minutes. Visit the horses by the barn across the yard.
 - **Kitty’s grooming jobs.** In Realistic Free Ride, walk to the yellow board near the cabin and press Use. Choose Cabin meadow, Marina turnaround or Dam ridge. Lower the blade with Square and the tiller with Circle, then drive through the drifts. The tiller also packs loose snow off the trail. Follow the coverage display and stop to sign off. The first completion pays each rider 750, 1,000 or 1,250 points respectively. Return to beat your time.
 - **Trail lights.** If a line of lights appears in Free Ride, follow it before it fades. Reach the target to refill your boost.
 
-Selecting a map swaps its photograph and route preview. The game builds the terrain when you start playing. **Ski park** takes you straight to Rabbit Ears Park in the Realistic valley.
+Selecting a course changes the picture and route preview. The game builds the terrain when you start playing. **Ski park** takes you straight to Rabbit Ears Park in the Realistic valley.
 
 - **SLO workshop.** In Free Ride on either Whole Valley map, follow the SLO signs. Look for the wrench and steaming mug west of the pumps. Stop your own sled at the counter, or park it there and walk up. Press Triangle, E, period or the phone’s Use button.
 - **500 mph engine.** Choose Tune and confirm the 10,000 point purchase. The tune stays with this rider and sled model in this browser. Give yourself a long, clear stretch of lake and hold the throttle. At 500 mph a shockwave rolls off the sled. Leave room to brake. The same tune works in the air: take off and hold the throttle to reach 500 mph, or take off at speed and keep it. Release the throttle to slow down and glide. Normal races, PvP, horses and borrowed vehicles keep their usual speeds. 500 mph races need no tune.
-- **Hot chocolate.** Buy a cup for 100 points. Open the map and choose Inventory → Hot chocolate → Drink. Your own sled gets double speed for 90 seconds in Free Ride, up to 500 mph. The timer pauses in menus. You can carry one more cup while the first is active.
+- **Hot chocolate.** Buy a cup for 100 points. Choose **Map → Journals → Inventory → Hot chocolate → Drink**. Your own sled gets double speed for 90 seconds in Free Ride, up to 500 mph. The timer pauses in menus. You can carry one more cup while the first is active.
 - **Borrow a ride.** Walk up to a parked snowmobile at a fishing camp or a covered boat at the docks. Press Use to drive and stop before pressing Use to get off. Keep iceboats on the lake.
 - **Gas**, on the Whole Valley only. A sled starts with a bit more than half a tank, and a full one lasts about 10 miles. The gauge warns you when it runs low. Stop by Loretta’s pumps at SLO or the red pump at Mill Creek on the Realistic map. If you run dry the sled loses its push, and after a few seconds Tom Collins turns up with a spare can. Horses need no gas, and neither does flying.
 - **Jumps** on every track: ramps, tables, doubles and rollers. In free ride there are more out on the land, marked orange on the map. Come down badly from a big one and the snow buries you. Press the use button again and again to dig yourself out; it goes faster once Tom Collins has his rope on you.
@@ -77,7 +77,7 @@ Selecting a map swaps its photograph and route preview. The game builds the terr
 - **Three horses**, Biscuit, Pepper and Snowball, stand at the rail near the cabin. They walk, run and jump, and go anywhere a sled can. The binoculars work from the saddle.
 - **Visit the cabin** to open the door, pull all 391 pieces apart, watch it being built, or walk inside.
 - **Road view.** The camera behind your sled or rainbow horse sits higher and looks down 5 to 10 degrees more steeply, so you see more road past the rider. PvP keeps its own view.
-- **One or two players.** Two players share the screen: top and bottom, side by side or staggered, and you choose who gets which picture. Choose **Split screen** on Play, then change the layout under **Settings** or while paused.
+- **One or two players.** Two players share the screen: top and bottom, side by side or staggered, and you choose who gets which picture. Choose **Play → More modes → Split screen**, then change the layout under **Settings** or while paused.
 
 ## Visit the village
 
@@ -92,7 +92,7 @@ Watch for headlights on the roads and other snowmobiles in the woods. Every so o
 Choose **Whole Valley Realistic** and start **Free Ride** on a snowmobile. Rifle season lasts all year in the game. The eight marked areas and the tags are fictional. Never use the game map to decide where to hunt in real life.
 
 1. Open **Map → Hunt → Get a tag**. Follow the marker to the state park visitor center. Ask Nora for an elk, black bear, or pronghorn tag. Each rider can take one animal per tag. Moose are always protected.
-2. Pick up the rifle upstairs at Bob’s. Go outside and choose **Map → Inventory → Rifle → Take out**.
+2. Pick up the rifle upstairs at Bob’s. Go outside and choose **Map → Journals → Inventory → Rifle → Take out**.
 3. Pick a matching area under **Map → Hunt**. Park your sled inside the circle. Continue on foot and look near the center. The rifle sight turns into an orange diamond when you aim at an animal that matches your tag and the shot looks clear.
 4. After you tag an animal, lower the scope. Walk to the marker and choose **Field dress**. Walk back to your parked snowmobile and choose **Load onto sled**.
 5. Park your own sled within 32 metres of **Wade’s Butcher Shop** in Hahns Peak Village. Walk inside, step up to Wade and press **Use** to have him wrap your game. Check **Inventory** for eight portions of elk, six of bear, or four of pronghorn.
@@ -102,7 +102,7 @@ Each rider keeps their tag, harvest, and food in this browser. Reopen **Map → 
 
 ## Grand Prix
 
-Choose a cup on **Play → Grand Prix**. Each race has one lap or a single route, five computer rivals and snowmobiles. Set **Rivals ride** to **Extra Easy** for a head start. You can repeat a race to improve your stars.
+Choose a cup on **Play → More modes → Grand Prix**. Each race has one lap or a single route, five computer rivals and snowmobiles. Set **Rivals ride** to **Extra Easy** for a head start. You can repeat a race to improve your stars.
 
 Finish ahead of all five rivals to earn three stars. One rival ahead earns two stars and two ahead earns one. Finishing behind three or more still counts as a finish. Finish all three races and collect at least five of the nine stars to unlock the cup’s sled. Split-screen riders earn stars separately. Only computer rivals count against you. This browser keeps your best result for each race and each player.
 
@@ -126,9 +126,11 @@ Preview a locked sled in **Riders**. Choose the prize sled on the results screen
 
 ## The menu
 
-The menu has four pages. **Back**, Escape or Circle returns you to **Play**.
+Choose a tab at the top. Use the arrow keys or D-pad to move. Press Enter or Cross to select. **Back**, Escape or Circle (B on Xbox) takes you back one step. In a picker, **Done** keeps the selection and returns to Play.
 
-- **Play.** Choose **Solo** or **Split screen** and a track, then **Quick Play**, **Grand Prix**, **Race**, **Ring race**, **Free ride**, **PvP**, **Ski park**, **Ride school** or **Visit the cabin**. Realistic also asks which **Ground race** route you want. **Race setup** has what you ride, steer assist, laps, rivals, weather, sky and exploding snowballs.
+- **Play.** Start **Free ride**, **Race** or **Quick Play**. The course card opens **Change course**. Select its **Map** to preview the course. On Whole Valley Realistic, choose **Change start** for Free ride or **Change race route** for a race.
+- **More modes** on Play has **Grand Prix**, **Ring race**, **Ski park**, **Ride school** and **Visit the cabin**. On larger screens, this is also where you choose **Solo** or **Split screen** and find **PvP**.
+- **Race setup** on Play has 500 mph races, what you ride, steer assist, laps, rivals, weather, sky and exploding snowballs.
 - **Riders.** Build your rider, or both riders in split screen.
 - **Logbook.** Inventory, Field guide, Leaderboards, Achievements and Cabin jobs.
 - **Settings.** Each rider's controls, the split layout and who gets which picture, volume, **How to play** and, online, the radio.
@@ -190,6 +192,14 @@ A coral marker shows the other player’s position and distance. An arrow at the
 
 The game draws the buttons of the controller you hold, PS5 shapes or Xbox letters, wherever it names one. The controller works the menus too: the stick or d-pad moves, Cross picks, Circle goes back. Cross on the name box opens an on-screen keyboard. With one player, both sets of keys work. A phone is for one player.
 
+### The full map
+
+Open **Map** or press **M**. In a solo Free ride on Whole Valley Realistic, the map opens on your rider. **Find me** brings you back. **Fit** shows the whole course. Drag to pan, pinch or scroll to zoom, or use **+** and **−**. On a keyboard, Tab to the map and use the arrows to pan.
+
+North is up. The scale changes as you zoom. On Whole Valley Realistic, **Map key** explains the lines and takes you to the lake or Hahns Peak. Tap a trail to see its name. In Free ride, **Guide to** shows the direction and distance to your selected stop.
+
+**Journals** opens your inventory, field guide, scores, achievements and jobs. Escape or Circle backs out one step at a time. **Close map** or the map button closes the whole map.
+
 ### Your own map in split screen
 
 During a split-screen ride, the map button or a click on your small map opens a live panel over your own picture. With a controller, only its owner's buttons open and close it. The clock and the other rider carry on. Your rider gets none of your controls while the panel is up, and nothing shields you, so stop somewhere safe.
@@ -235,7 +245,7 @@ In a build that is not hosted, `cabinRacer.summon("yeti")` or `cabinRacer.summon
 
 ## Points, gear and discoveries
 
-Open **Inventory**, **Field guide**, **Leaderboards** or **Achievements** from **Logbook** in the menu, the pause sheet or the full map. In a solo ride the full map pauses the game. Press the same map button again, Back or Esc to close it. The browser saves this information locally. The two player slots have separate balances and gear, and share the field guide. Gear, wildlife and achievement tiles use photographs of the game models. The local helper at `tools/local.ts` can forward a macOS DualSense touchpad click to focused Safari tabs on localhost. Other browsers use the buttons their Gamepad API exposes.
+Open **Inventory**, **Field guide**, **Leaderboards** or **Achievements** from **Logbook** in the menu, the pause sheet or **Journals** on the full map. In split screen, choose **Inventory** directly on your own panel. The browser saves this information locally. The two player slots have separate balances and gear, and share the field guide. Gear, wildlife and achievement tiles use photographs of the game models. The local helper at `tools/local.ts` can forward a macOS DualSense touchpad click to focused Safari tabs on localhost. Other browsers use the buttons their Gamepad API exposes.
 
 - **Points.** The counter at the top left shows your full spendable balance in Free Ride and races. Results show the score for just that run. Earn 100 per checkpoint or ring, 250 per snowball hit and 500 for a takedown. Sled tricks start at 250. Ski trick scores depend on rotations, grabs, slide length, variety and landing quality. Chain tricks on a jump or complete rolls and loops less than five seconds apart for bigger awards. Lose 100 for getting hit, 250 for a crash or burial and 150 for a rescue. A blast can cost all three. Run scores can go negative. Spendable points stop at zero.
 - **Leaderboards.** Pick a map and route, lap count, park run or Ring race to see the ten fastest finishes and ten highest scores. Choose **500 mph** to see those races, or **Normal** for the rest. Finish times round to hundredths before the clock rolls over to the next minute. Free ride posts points when you return to the menu. Buying gear leaves your recorded scores intact.

@@ -1,7 +1,7 @@
 import { clamp } from "./util";
 import type { Input } from "./sim";
 import type { Touch } from "./touch";
-import { Cursor, nearest, press as click, slide, targets } from "./cursor";
+import { Cursor, cycleTabFocus, nearest, press as click, canMoveFocus, slide, targets } from "./cursor";
 /** One player's intent this frame. `use` and `reset` are not part of the physics. */
 export interface Hands extends Input { reeling: boolean; use: boolean; reset: boolean; toss: boolean; look: boolean; /** The left stick pushed forward (1) or pulled back (-1), for walking. */ ahead: number; /** The binoculars are held up (L2). */ glass: boolean; /** The right stick: looking around, or aiming the binoculars. Right and up are above 0. */ aimX: number; aimY: number; /** The button that takes off when it is pressed three times: Circle, or the drift key. */ wing: boolean; fire: boolean; missile: boolean; scope: boolean }
 /** The three ways to play. "pad" is laid out for a PS5 controller; other standard controllers have the same places under other names. */
@@ -83,7 +83,7 @@ export class Controls {
         e.preventDefault(); if (!e.repeat) this.chart(e.code === "KeyM" ? 0 : 1); return;
       }
       if (this.local(e)) return; if (e.repeat && this.dead.has(e.code)) return e.preventDefault(); this.dead.delete(e.code);
-      if (e.code === "Escape" && !e.repeat) this.onPause(); if (!this.playing || (e.repeat && WEAPONS.includes(e.code))) return; if (!(e.metaKey || e.ctrlKey || e.altKey) && this.halfOf.has(e.code)) e.preventDefault(); this.down.add(e.code); });
+      if (e.code === "Escape" && !e.repeat) this.onPause(); if (!this.playing) return this.browse(e); if (e.repeat && WEAPONS.includes(e.code)) return; if (!(e.metaKey || e.ctrlKey || e.altKey) && this.halfOf.has(e.code)) e.preventDefault(); this.down.add(e.code); });
     window.addEventListener("keyup", e => { this.down.delete(e.code); this.dead.delete(e.code); }); window.addEventListener("blur", () => { this.down.clear(); this.dead.clear(); this.taps.clear(); }); window.addEventListener("pointerdown", () => document.body.classList.remove("padded"));
     window.addEventListener("focusin", e => { const t = this.typists(); if (t.length === 1 && this.active(t[0]) && e.target instanceof HTMLElement && e.target.matches(":focus-visible")) this.panes[t[0]]?.cursor.take(e.target); });
   }
@@ -138,6 +138,18 @@ export class Controls {
     }
     e.preventDefault(); if (e.repeat && this.dead.has(e.code)) return true;
     this.dead.delete(e.code); this.down.add(e.code); if (!e.repeat) this.taps.add(e.code); return true;
+  }
+  private topSharedSheet() { return [...document.querySelectorAll<HTMLElement>("#ui .sheet")].filter(e => !this.panes.some(p => p?.root.contains(e))).at(-1); }
+  private browse(e: KeyboardEvent) {
+    if ((e.code !== "Tab" && !e.code.startsWith("Arrow")) || e.metaKey || e.ctrlKey || e.altKey) return;
+    const root = this.topSharedSheet() ?? document.querySelector<HTMLElement>(".home");
+    if (!root?.matches(".home, #pause-screen, #map-screen, .map-drawer, .logbook")) return;
+    if (e.code === "Tab") { if (root.matches(".sheet")) { e.preventDefault(); cycleTabFocus(root, e.shiftKey ? -1 : 1); } return; }
+    const x = +(e.code === "ArrowRight") - +(e.code === "ArrowLeft"), y = +(e.code === "ArrowDown") - +(e.code === "ArrowUp");
+    const at = document.activeElement, now = at instanceof HTMLElement && root.contains(at) ? at : null;
+    if (e.shiftKey || root.querySelector(".placing") || (now && !canMoveFocus(now, x))) return;
+    const to = now ? nearest(root, now, x, y) : root.querySelector<HTMLElement>("button.main") ?? targets(root)[0];
+    if (to) { e.preventDefault(); to.focus(); }
   }
   clear() { if (this.big) { this.big = null; this.mute(this.pads()); } this.down.clear(); this.taps.clear(); this.steer = [0, 0]; this.touch?.clear(); this.locked.fill(true); }
   disarm(player: number) { this.locked[player] = true; }
@@ -273,9 +285,12 @@ export class Controls {
     }
     document.body.classList.toggle("xbox", pads.some(xbox)); document.body.classList.toggle("pads", pads.length > 0);
     if (this.idle > 0.4) {  // A moment's pause first: a thumb still on boost must not press the button of a card that has just come up.
-      const all = [...document.querySelectorAll<HTMLElement>("#ui .sheet")].filter(e => !this.panes.some(p => p?.root.contains(e))), root = all.at(-1) ?? document.getElementById("ui")!, now = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : null; h.again -= dt;
+      const root = this.topSharedSheet() ?? document.getElementById("ui")!, now = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? document.activeElement : null; h.again -= dt;
       if (move && (move !== h.move || h.again <= 0)) { h.again = move === h.move ? 0.12 : 0.38; document.body.classList.add("padded"); if (!slide(now, x)) (now ? nearest(root, now, y ? 0 : x, y) : root.querySelector<HTMLElement>("button.main") ?? targets(root)[0])?.focus(); }
-      if (press && !h.press) { document.body.classList.add("padded"); const to = now ?? root.querySelector<HTMLElement>("button.main"); if (to) click(to); } if (back && !h.back) root.querySelector<HTMLElement>(".back")?.click();
+      if (press && !h.press) { document.body.classList.add("padded"); const to = now ?? root.querySelector<HTMLElement>("button.main"); if (to) click(to); } if (back && !h.back) {
+        if (root === big?.root) this.onPause();
+        else root.querySelector<HTMLElement>(".back")?.click();
+      }
       for (const i of [2, 3, 11]) if (hit(i) && !(h.keys & (1 << i))) root.querySelector<HTMLElement>(`[data-pad="${i}"]`)?.click();
     }
     h.move = move; h.press = press; h.back = back; h.keys = +hit(2) << 2 | +hit(3) << 3 | +hit(11) << 11;

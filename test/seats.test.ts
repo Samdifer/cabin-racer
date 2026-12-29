@@ -34,7 +34,7 @@ const NAMES = ["window", "document", "HTMLElement", "HTMLInputElement", "matchMe
 const on: Record<string, (e: unknown) => void> = {};
 beforeEach(() => {
   body = new Item("body"); focus = null;
-  Object.assign(globalThis, { window: { addEventListener(k: string, f: (e: unknown) => void) { on[k] = f; } }, HTMLElement: Item, HTMLInputElement: Field, matchMedia: () => ({ matches: false }), document: { body, getElementById: () => body, querySelectorAll: (q: string) => body.querySelectorAll(q), get activeElement() { return focus; } } });
+  Object.assign(globalThis, { window: { addEventListener(k: string, f: (e: unknown) => void) { on[k] = f; } }, HTMLElement: Item, HTMLInputElement: Field, matchMedia: () => ({ matches: false }), document: { body, getElementById: () => body, querySelectorAll: (q: string) => body.querySelectorAll(q), querySelector: (q: string) => body.querySelector(q), get activeElement() { return focus; } } });
 });
 afterEach(() => {
   for (const k of NAMES) { const d = Reflect.get(had, k) as PropertyDescriptor | undefined; if (d) Object.defineProperty(globalThis, k, d); else Reflect.deleteProperty(globalThis, k); }
@@ -47,7 +47,7 @@ function game(pads: number, playing: boolean, want: Choice = [null, null], playe
   const c = new Controls(), maps: (number | undefined)[] = [], log = { pauses: 0 }; c.want = want; c.playing = playing; c.onMap = i => { maps.push(i); }; c.onPause = () => { log.pauses++; }; c.plan(players);
   const frame = (dt = 0.1): Hands[] => { c.plan(players); c.pollStart(); c.menus(dt); return c.kinds.map((_, i) => { const h = c.read(i, dt); return { ...h, ahead: h.ahead + 0, aimY: h.aimY + 0 }; }); };
   const press = (pad: number, ...keys: number[]) => all[pad]?.buttons.forEach((b, i) => { b.pressed = keys.includes(i); b.value = b.pressed ? 1 : 0; });
-  const prevented: string[] = [], key = (code: string, o: { repeat?: boolean; target?: Item } = {}) => on.keydown({ code, repeat: false, target: body, preventDefault() { prevented.push(code); }, ...o }), up = (code: string) => on.keyup({ code });
+  const prevented: string[] = [], key = (code: string, o: { repeat?: boolean; target?: Item; shiftKey?: boolean; metaKey?: boolean } = {}) => on.keydown({ code, repeat: false, target: body, preventDefault() { prevented.push(code); }, ...o }), up = (code: string) => on.keyup({ code });
   return { c, maps, log, frame, press, key, up, prevented, tap: (pad: number, k: number) => { press(pad, k); const h = frame(); press(pad); frame(); return h; }, type: (code: string) => { key(code); up(code); frame(); }, axes: (pad: number, ...a: number[]) => { const p = all[pad]; if (p) p.axes = a; }, pull: (i: number) => { all[i] = null; }, put: (i: number) => { all[i] = make(i); }, all };
 }
 const list = (seat: number, click?: (id: string) => void) => ["name", "hat", "coat", "ready"].map((k, i) => { const o = { id: `s${seat}-${k}`, box: [seat * 500, i * 40, 100, 30] as Box, click: () => click?.(k) }; return k === "name" ? new Field(o) : new Item("button", o); });
@@ -237,4 +237,35 @@ test("alone, a button held on the second controller through a closing map stays 
 test("the controller used alone changes no seat with two riders, and a picked keyboard stays the only one", () => {
   const g = game(2, true, [null, null], 1); g.tap(1, 3); expect(g.c.padOf(0)?.index).toBe(1); g.c.plan(2); expect([0, 1].map(i => g.c.padOf(i)?.index)).toEqual([0, 1]);
   const keys = game(2, true, ["keys", null], 1); keys.press(1, 7, 3); keys.axes(1, 1, 0, 1, 0); expect(keys.frame()[0]).toEqual(CALM); expect(keys.c.padOf(0)).toBeUndefined();
+});
+test("in the Play menu arrows start at Race and go by place, and leave options, sliders, typing and shortcuts alone", () => {
+  const g = game(0, false, [null, null], 1), solo = new Field({ type: "radio", box: [0, 0, 60, 30] }), split = new Field({ type: "radio", box: [80, 0, 60, 30] }), sound = new Field({ type: "range", box: [0, 50, 200, 30] }), name = new Field({ box: [0, 100, 200, 30] });
+  const race = new Item("button", { cls: "main", box: [0, 150, 90, 30] }), ride = new Item("button", { box: [100, 150, 90, 30] }), home = new Item("main", { cls: "menu home" }, solo, split, sound, name, race, ride); body.append(home);
+  const go = (code: string, from: Item | null = focus, o = {}) => { focus = from; g.prevented.length = 0; g.key(code, o); return [focus, g.prevented.length > 0]; };
+  expect(go("ArrowDown")).toEqual([race, true]); expect(go("ArrowRight")).toEqual([ride, true]); expect(go("ArrowLeft")).toEqual([race, true]);
+  expect(go("ArrowDown", sound)).toEqual([name, true]); expect(go("ArrowUp", sound)).toEqual([split, true]); expect(go("ArrowDown", split)).toEqual([sound, true]);
+  for (const [from, code] of [[solo, "ArrowRight"], [split, "ArrowLeft"], [sound, "ArrowRight"], [name, "ArrowUp"], [name, "ArrowLeft"], [race, "Tab"], [ride, "ArrowDown"]] as const) expect(go(code, from)).toEqual([from, false]);
+  expect(go("ArrowRight", race, { metaKey: true })).toEqual([race, false]); expect(go("ArrowRight", race, { shiftKey: true })).toEqual([race, false]);
+  body.append(new Item("div", { cls: "sheet card" }, new Item("button"))); expect(go("ArrowRight", race)).toEqual([race, false]); expect(go("Tab", race)).toEqual([race, false]);
+});
+test("the pause menu keeps keyboard navigation on its visible controls", () => {
+  const g = game(0, false), resume = new Item("button", { id: "resume", cls: "main", box: [0, 0, 80, 36] });
+  const map = new Item("button", { box: [0, 45, 80, 36] }), hidden = new Item("button");
+  hidden.hidden = true;
+  body.append(new Item("button"), new Item("div", { cls: "sheet", id: "pause-screen" }, resume, hidden, map));
+  resume.focus(); g.key("ArrowDown"); expect(focus).toBe(map);
+  g.key("Tab"); expect(focus).toBe(resume);
+  g.key("Tab", { shiftKey: true }); expect(focus).toBe(map);
+});
+
+test("Tab goes round the full map or the logbook on top of it, and arrows leave a pin that is being placed alone", () => {
+  const g = game(0, false, [null, null], 1), under = new Item("button"), close = new Item("button", { cls: "main", box: [0, 0, 50, 30] }), book = new Item("button", { box: [60, 0, 50, 30] }), off = new Item("button"), pin = new Item("button", { box: [0, 50, 50, 30] }), frame = new Item("div", {}, pin); off.disabled = true;
+  body.append(new Item("main", { cls: "menu home" }, under), new Item("div", { cls: "sheet", id: "map-screen" }, close, book, off, frame));
+  const tab = (shiftKey = false) => { g.key("Tab", { shiftKey }); return focus; }, arrow = (code: string) => { g.key(code); return focus; };
+  focus = close; expect([tab(), tab(), tab(), tab(true), tab(true)]).toEqual([book, pin, close, pin, book]);
+  focus = under; expect(tab(true)).toBe(pin); focus = null; expect(tab()).toBe(close);
+  expect(arrow("ArrowDown")).toBe(pin); frame.classes.add("placing"); expect(arrow("ArrowUp")).toBe(pin); frame.classes.clear(); expect(arrow("ArrowUp")).toBe(close);
+  const one = new Item("button", { box: [0, 0, 50, 30] }), back = new Item("button", { cls: "back", box: [60, 0, 50, 30] }), log = new Item("section", { cls: "sheet logbook" }, one, back); body.append(log);
+  focus = back; expect(tab()).toBe(one); expect(arrow("ArrowRight")).toBe(back); log.remove();
+  g.c.playing = true; focus = close; expect([arrow("ArrowDown"), tab()]).toEqual([close, close]); expect(g.c.read(0, 0.1).brake).toBe(1);
 });

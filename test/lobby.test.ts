@@ -26,7 +26,7 @@ afterEach(() => { for (const [k, d] of had) if (d) Object.defineProperty(globalT
 function lobby(change: Partial<ReturnType<typeof restore>["settings"]> = {}, device: Partial<Device> = {}) {
   const s = { ...restore(null).settings, ...change }, played: (Mode | "quick")[] = [], riders: number[] = [], d = { coarse: false, pads: 0, ...device } as Device;
   const journals = () => { const row = new Bit("div"); for (let i = 0; i < 4; i++) { const b = new Bit("button"); b.setAttribute("id", `book-${i}`); row.append(b); } return row as unknown as HTMLElement; };
-  const root = menu(s, { chart() {}, journals, map: new Bit("canvas") as unknown as HTMLElement, volume() {}, radio() {}, play: m => { played.push(m); }, rider: i => { riders.push(i); }, track: id => { s.track = id as typeof s.track; }, changed() {}, click() {}, kinds: (): Scheme[] => s.players === 2 ? ["pad", "keys"] : ["keys"], device: () => d }) as unknown as Bit;
+  const root = menu(s, { chart() {}, journals, map: new Bit("canvas") as unknown as HTMLElement, volume() {}, radio() {}, play: m => { played.push(m); }, rider: i => { riders.push(i); }, track: id => { s.track = id as typeof s.track; }, changed() {}, click() {}, prix: { label: () => "Timber Cup", open() {}, page: () => { const b = document.createElement("button"); b.setAttribute("id", "prix-start"); return [b]; }, leave() {} }, kinds: (): Scheme[] => s.players === 2 ? ["pad", "keys"] : ["keys"], device: () => d }) as unknown as Bit;
   page.append(root);
   const get = (id: string) => root.all.find(e => e.id === id), has = (...ids: string[]) => ids.filter(id => get(id));
   const click = (id: string) => { const e = get(id); if (!e) throw new Error(`no #${id}`); e.focus(); e.on.get("click")!({ target: e }); };
@@ -34,11 +34,15 @@ function lobby(change: Partial<ReturnType<typeof restore>["settings"]> = {}, dev
   const off = (id: string) => { for (let e = get(id) ?? null; e; e = e.parent) if (e.attrs.has("disabled")) return true; return false; };
   return { s, d, root, played, riders, get, has, click, pick, off, text: (id: string) => get(id)?.textContent ?? "" };
 }
-const PLAY = ["go-race", "go-quick", "go-rings", "go-ride", "go-ski", "go-school", "go-cabin", "race-setup", "fast", "track-canyon"], TABS = ["lobby-play", "rider0", "lobby-logbook", "lobby-settings"];
+const PLAY = ["go-race", "go-ride", "go-quick", "choose-course", "choose-start", "choose-route", "race-setup", "more-modes"];
+const MODES = ["go-prix", "go-rings", "go-ski", "go-school", "go-cabin"];
+const TABS = ["lobby-play", "rider0", "lobby-logbook", "lobby-settings"];
 
-test("each page has its own controls, no id twice, one way back, and Play starts in one click", () => {
-  const g = lobby({ players: 2 }), WHERE = {
-    "": [...PLAY, "go-pvp", "players-1", "players-2"], "race-setup": ["horses-1", "assist0-1", "assist1-1", "laps-3", "rivals-5", "level-1", "weather-fair", "night-1", "boom-1"],
+test("Play starts in one click and each page has its own controls and back target", () => {
+  const g = lobby({ track: "real", players: 2 }), WHERE = {
+    "": PLAY, "choose-course": ["track-canyon"], "choose-start": ["start-cabin"], "choose-route": ["route-road"],
+    "more-modes": [...MODES, "go-pvp", "players-1", "players-2"],
+    "race-setup": ["fast", "horses-1", "assist0-1", "assist1-1", "rivals-5", "level-1", "weather-fair", "night-1", "boom-1"],
     "lobby-logbook": ["book-0", "book-1", "book-2", "book-3"], "lobby-settings": ["controls0-pad", "controls1-keys", "split-rows", "swap-1", "audio-options", "how"],
   };
   for (const [door, mine] of Object.entries(WHERE)) {
@@ -48,10 +52,14 @@ test("each page has its own controls, no id twice, one way back, and Play starts
     const ids = g.root.all.map(e => e.id).filter(Boolean); expect(new Set(ids).size).toBe(ids.length);
     expect(g.root.all.filter(e => e.attrs.get("class") === "back").length).toBe(door ? 1 : 0);
     expect(g.root.all.filter(e => e.attrs.has("aria-current")).map(e => e.id)).toEqual([door.startsWith("lobby") ? door : "lobby-play"]);
-    if (door) { expect(focus?.id).toBe(door === "race-setup" ? "lobby-back" : door); g.click("lobby-back"); expect(focus?.id).toBe(door); }
+    if (door) { expect(focus?.id).toBe(door.startsWith("lobby") ? door : "lobby-back"); g.click("lobby-back"); expect(focus?.id).toBe(door); }
   }
+  g.click("more-modes"); g.click("go-prix"); expect(focus?.id).toBe("prix-start");
+  g.click("lobby-back"); expect(focus?.id).toBe("go-prix");
+  g.click("lobby-back"); expect(focus?.id).toBe("more-modes");
   g.click("race-setup"); g.click("lobby-play"); expect(g.has("go-race", "lobby-back")).toEqual(["go-race"]);
-  g.click("go-race"); g.click("go-quick"); g.click("rider0"); expect(g.played).toEqual(["race", "quick"]); expect(g.riders).toEqual([0]);
+  g.click("go-ride"); g.click("go-race"); g.click("go-quick"); g.click("rider0");
+  expect(g.played).toEqual(["ride", "race", "quick"]); expect(g.riders).toEqual([0]);
 });
 
 test("a build without music shows no radio and credits no soundtrack, and keeps its volume", () => {
@@ -69,20 +77,33 @@ test("a controller that comes or goes leaves the page, the focus and unfolded he
 
 test("the setup button and the 500 mph box say what will happen", () => {
   const g = lobby(); expect(g.text("race-setup")).toContain("3 laps · 5 rivals");
+  g.click("race-setup");
   expect(g.get("fast")!.attrs.has("checked")).toBe(true); expect(g.text("fast-hint")).toBe("Designed for 500 mph");
-  g.click("race-setup"); g.pick("laps-1"); g.pick("horses-1"); g.click("lobby-back");
-  expect(g.text("race-setup")).toContain("1 lap · 5 rivals"); expect(g.off("fast")).toBe(true); expect(g.get("fast")!.attrs.has("checked")).toBe(false); expect(g.text("fast-hint")).toBe("Designed for 500 mph. Choose Snowmobiles in Race setup to change it.");
-  g.click("race-setup"); g.pick("horses-0"); g.click("lobby-back"); expect(g.off("fast")).toBe(false); expect(g.get("fast")!.attrs.has("checked")).toBe(true);
-  expect(g.has("route-trail")).toEqual([]); g.pick("track-real"); g.pick("route-trail"); expect(focus?.id).toBe("route-trail"); expect(g.text("race-setup")).toContain("Point to point");
+  g.pick("laps-1"); g.pick("horses-1");
+  expect(g.off("fast")).toBe(true); expect(g.get("fast")!.attrs.has("checked")).toBe(false); expect(g.text("fast-hint")).toBe("Designed for 500 mph. Choose Snowmobiles in Race setup to change it.");
+  g.pick("horses-0"); expect(g.off("fast")).toBe(false); expect(g.get("fast")!.attrs.has("checked")).toBe(true);
+  g.click("lobby-back"); expect(g.text("race-setup")).toContain("1 lap · 5 rivals");
+  expect(g.has("choose-route")).toEqual([]);
+  g.click("choose-course"); g.pick("track-real"); g.click("lobby-back");
+  g.click("choose-route"); g.pick("route-trail"); expect(focus?.id).toBe("route-trail"); g.click("lobby-back");
+  expect(g.text("race-setup")).toContain("Point to point");
   g.click("race-setup"); expect(g.has("laps-3")).toEqual([]);
 });
 
 test("the 500 mph box follows the design of the map, and a change belongs to that map", () => {
   const g = lobby(), on = () => g.get("fast")!.attrs.has("checked");
-  g.pick("track-quay"); expect(on()).toBe(false); expect(g.text("fast-hint")).toBe("Designed for Standard"); expect(g.text("go-rings")).toContain("Whole Valley Fantasy · 500 mph");
+  const track = (id: string) => { g.click("choose-course"); g.pick("track-" + id); g.click("lobby-back"); };
+  const rings = (speed: string) => {
+    g.click("more-modes"); expect(g.text("go-rings")).toContain(`Whole Valley Fantasy · ${speed}`); g.click("lobby-back");
+  };
+  track("quay"); rings("500 mph"); g.click("race-setup");
+  expect(on()).toBe(false); expect(g.text("fast-hint")).toBe("Designed for Standard");
   g.pick("fast", true); expect(focus?.id).toBe("fast"); expect(on()).toBe(true); expect(g.text("fast-hint")).toBe("Designed for Standard · you chose 500 mph");
-  g.pick("track-canyon"); expect(on()).toBe(true); g.pick("fast", false); expect(g.text("fast-hint")).toBe("Designed for 500 mph · you chose Standard"); expect(g.s.speed).toEqual({ quay: true, canyon: false });
-  g.pick("track-valley"); expect(on()).toBe(true); g.pick("fast", false); g.pick("track-quay"); expect(on()).toBe(true); expect(g.text("go-rings")).toContain("Whole Valley Fantasy · Standard");
+  g.click("lobby-back"); track("canyon"); g.click("race-setup");
+  expect(on()).toBe(true); g.pick("fast", false); expect(g.text("fast-hint")).toBe("Designed for 500 mph · you chose Standard"); expect(g.s.speed).toEqual({ quay: true, canyon: false });
+  g.click("lobby-back"); track("valley"); g.click("race-setup");
+  expect(on()).toBe(true); g.pick("fast", false); g.click("lobby-back"); track("quay"); rings("Standard");
+  g.click("race-setup"); expect(on()).toBe(true);
   g.pick("fast", false); expect(g.text("fast-hint")).toBe("Designed for Standard"); expect(g.s.speed).toEqual({ canyon: false, valley: false });
 });
 
@@ -93,33 +114,42 @@ test("a stunt track says that horses and explosions are not for it", () => {
 });
 
 test("a button names the map when it starts on another one", () => {
-  const g = lobby({ track: "quay" }); expect(g.text("go-rings")).toContain("Whole Valley Fantasy"); expect(g.text("go-ride")).toBe("Free ride"); expect(g.text("go-ski")).toContain("Whole Valley Realistic"); expect(g.text("go-pvp")).toContain("Two riders · Quay Loop");
-  g.pick("track-lake"); for (const id of ["go-rings", "go-ride", "go-school", "go-cabin"]) expect(g.text(id)).toContain("Whole Valley Fantasy");
-  g.pick("track-real"); expect(g.text("go-ski")).toBe("Ski park"); expect(g.text("go-rings")).toBe("Ring race");
+  const g = lobby({ track: "quay" });
+  const track = (id: string) => { g.click("choose-course"); g.pick("track-" + id); g.click("lobby-back"); };
+  expect(g.text("go-ride")).toBe("Free ride");
+  g.click("more-modes"); expect(g.text("go-rings")).toContain("Whole Valley Fantasy");
+  expect(g.text("go-ski")).toContain("Whole Valley Realistic"); expect(g.text("go-pvp")).toContain("Two riders · Quay Loop"); g.click("lobby-back");
+  track("lake"); expect(g.text("go-ride")).toContain("Whole Valley Fantasy");
+  g.click("more-modes"); for (const id of ["go-rings", "go-school", "go-cabin"]) expect(g.text(id)).toContain("Whole Valley Fantasy");
+  g.click("lobby-back"); track("real"); g.click("more-modes");
+  expect(g.text("go-ski")).toBe("Ski park"); expect(g.text("go-rings")).toBe("Ring race");
   expect(startsAt("race", "lake")).toBe("lake"); expect(startsAt("rider0", "lake")).toBe("lake");
 });
 
 test("a phone without two controllers has no split screen and no PvP", () => {
-  const g = lobby({ players: 2 }, { coarse: true, pads: 1 }); expect(g.has(...PLAY)).toEqual(PLAY); expect(g.has("go-pvp", "players-1", "players-2")).toEqual([]); expect(g.s.players).toBe(1);
+  const g = lobby({ track: "real", players: 2 }, { coarse: true, pads: 1 }); expect(g.has(...PLAY)).toEqual(PLAY);
+  g.click("more-modes"); expect(g.has(...MODES)).toEqual(MODES);
+  expect(g.has("go-pvp", "players-1", "players-2")).toEqual([]); expect(g.s.players).toBe(1);
   g.d.pads = 2; riderRenamed(); expect(g.has("go-pvp", "players-2")).toEqual(["go-pvp", "players-2"]);
+  g.pick("players-2"); g.click("lobby-back"); expect(g.text("more-modes")).toContain("Split screen");
 });
 
 test("a Free ride start belongs to Whole Valley Realistic and leaves the race choice alone", () => {
   for (const device of [{coarse:false}, {coarse:true}]) {
     const g = lobby({track:"real"}, device);
-    expect(g.get("start-cabin")?.checked).toBe(true);
+    g.click("choose-start"); expect(g.get("start-cabin")?.checked).toBe(true); g.click("lobby-back");
     for (const route of ["circuit","road","trail"] as const) {
-      g.pick("route-" + route);
+      g.click("choose-route"); g.pick("route-" + route); g.click("lobby-back");
       for (const [id, label] of [["sand","Sand Mountain"],["slo","SLO Outpost"]] as const) {
-        g.pick("start-" + id);
-        expect(focus?.id).toBe("start-" + id);
+        g.click("choose-start"); g.pick("start-" + id);
+        expect(focus?.id).toBe("start-" + id); g.click("lobby-back");
         expect(g.text("go-ride")).toContain(label);
         expect(restore({settings:g.s}).settings.realStart).toBe(id);
         expect(g.s.route).toBe(route);
       }
     }
-    g.pick("track-valley");
-    expect(g.has("start-slo", "start-sand")).toEqual([]);
+    g.click("choose-course"); g.pick("track-valley"); g.click("lobby-back");
+    expect(g.has("choose-start", "choose-route")).toEqual([]);
     expect(g.text("go-ride")).toBe("Free ride");
   }
   expect(restore({settings:{realStart:"bad"}}).settings.realStart).toBe("cabin");
