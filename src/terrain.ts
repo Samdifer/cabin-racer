@@ -44,10 +44,11 @@ export class Terrain {
         .replace("#include <begin_vertex>", `vec3 transformed = vec3(tile.x+(cell.x+position.x)*cs, mix(own,nb,position.y), tile.y+(cell.y+position.z)*cs); vW = transformed; vInfo = vec3(cs, drop, max(own,nb));`);
       s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\n${LAND}${LAMP}
         uniform vec4 peak; uniform vec3 focus; uniform float studRadius; varying vec3 vW; varying vec3 vN; varying vec3 vInfo; vec3 bump = vec3(0.);
-        vec3 lin(float r,float g,float b){ return pow(vec3(r,g,b),vec3(2.2)); }`)
+        vec3 lin(float r,float g,float b){ return pow(vec3(r,g,b),vec3(2.2)); }
+        float antialiasedSeam(float x, float from, float to, float px){ float wide = 1.-from-to; px = max(0.,px-wide); return smoothstep(from-px,to,x)*wide/(wide+px); }`)
         .replace("#include <color_fragment>", `
         float away = distance(vW,cameraPosition), cs = vInfo.x; bool top = vN.y>.5; vec2 P = vW.xz-vN.xz*.05; if(!top) P -= vN.xz*cs*.4;
-        vec4 K = land(P); int g = int(K.r*255.+.5)&127; float fineLine = 1.-smoothstep(30.,110.,away);
+        vec4 K = land(P); int g = int(K.r*255.+.5)&127; float fineLine = 1.-smoothstep(30.,110.,away); vec2 px = fwidth(P); float pxUp = fwidth(vW.y);
         vec2 c2 = floor(P/vec2(3.2,1.6)+vec2(.5*mod(floor(P.y/1.6),2.),0.)); float v = h21(c2+3.);
         vec3 snow = lin(.93,.95,.985)*(.93+.07*v); if(v>.93) snow = lin(.80,.87,.96); vec3 col = snow; float rough = .42; float ice = 0.;
         if(!inside(P)){ float y = (vW.y-real.x)*real.y; float wood = vnoise(P*.0011)*.55+vnoise(P*.0047)*.45; float f = smoothstep(.40,.47,wood)*smoothstep(10.,60.,y)*(1.-smoothstep(1050.,1350.,y+wood*250.));
@@ -75,9 +76,9 @@ export class Terrain {
         if(!top && vInfo.y>.9){ float band = floor(vW.y/.96), b = h21(vec2(band,floor(dot(P,abs(vN.zx))/3.2+.5*mod(band,2.)))); vec3 rock = b<.4 ? lin(.40,.42,.47) : b<.72 ? lin(.31,.33,.38) : b<.9 ? lin(.50,.41,.35) : lin(.62,.64,.68);
           if(g==2 && vW.y<.1) rock = b<.4 ? lin(.36,.66,.84) : b<.72 ? lin(.26,.55,.76) : b<.9 ? lin(.62,.85,.95) : lin(.80,.93,1.);
           float under = vInfo.z-vW.y; col = mix(col, rock, smoothstep(.3,.34,under)*smoothstep(1.2,2.2,vInfo.y)*(inside(P)?1.:.55)); }
-        if(!top){ if(fineLine>0.){ float ly = abs(fract(vW.y/.32+.5)-.5); col *= 1.-.22*(1.-smoothstep(0.,.10,ly))*fineLine; float lx = abs(fract(dot(P,abs(vN.zx))/1.6)-.5); col *= 1.-.16*smoothstep(.485,.497,lx)*fineLine; } col *= .93; }
-        else { if(fineLine>0. && ice<.5){ vec2 e = abs(fract(P/landCell)-.5); col *= 1.-.13*smoothstep(.480,.496,max(e.x,e.y))*fineLine; }
-          if(away<190. && studded(P,K) && !(g==2 && vW.y<-.4)){ float near = smoothstep(studRadius-7.,studRadius,distance(vW.xz,focus.xz)), vis = near*(1.-smoothstep(70.,190.,away)); if(vis>.001){ vec2 s = (fract(P/.8)-.5)*.8; float r = length(s);
+        if(!top){ if(fineLine>0.){ float ly = abs(fract(vW.y/.32)-.5); col *= 1.-.22*antialiasedSeam(ly,.40,.50,pxUp/.32)*fineLine; float lx = abs(fract(dot(P,abs(vN.zx))/1.6)-.5); col *= 1.-.16*antialiasedSeam(lx,.485,.497,dot(px,abs(vN.zx))/1.6)*fineLine; } col *= .93; }
+        else { if(fineLine>0. && ice<.5){ vec2 e = abs(fract(P/landCell)-.5); col *= 1.-.13*max(antialiasedSeam(e.x,.480,.496,px.x/landCell),antialiasedSeam(e.y,.480,.496,px.y/landCell))*fineLine; }
+          if(away<190. && studded(P,K) && !(g==2 && vW.y<-.4)){ float near = smoothstep(studRadius-7.,studRadius,distance(vW.xz,focus.xz)), vis = near*(1.-smoothstep(70.,190.,away))*(1.-smoothstep(.3,.9,max(px.x,px.y)/.8)); if(vis>.001){ vec2 s = (fract(P/.8)-.5)*.8; float r = length(s);
             float ring = smoothstep(.17,.23,r)*(1.-smoothstep(.24,.29,r)); bump = vec3(s.x,0.,s.y)/max(r,.01)*ring*1.5*vis;
             vec2 sh = s+vec2(-.70,-.40)*.17; col *= 1.-.30*vis*(1.-smoothstep(.20,.26,length(sh)))*smoothstep(.23,.27,r); } } }
         diffuseColor.rgb = col*mix(.62,1.,K.a);`)

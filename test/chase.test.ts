@@ -4,7 +4,7 @@ import { PerspectiveCamera, Vector3 } from "three";
 import { Flight } from "../src/flight";
 import { AHEAD } from "../src/gaze";
 import { LEVELS } from "../src/levels";
-import { Chase } from "../src/rig";
+import { Chase, Sky } from "../src/rig";
 import { DT, idle, makeSled, MPH, Sim, type Sled } from "../src/sim";
 import { STUNTS } from "../src/stunts";
 import { buildWorld, height } from "../src/world";
@@ -85,4 +85,21 @@ test("a window with no size for a moment does not lose the camera", () => {
   const chase = new Chase(new PerspectiveCamera(), w), s = makeSled(0, { human: 0, x, z, y: height(w, x, z), grounded: true }), at = new Vector3(s.x, s.y, s.z);
   for (const aspect of [3.56, NaN, Infinity, 3.56]) chase.update(at, 0, s, 1 / 60, aspect, false, 0, 0);
   expect(chase.cam.position.toArray().every(Number.isFinite)).toBe(true);
+});
+
+const TEN = 3.048, PHONES = [0.46, 0.56, 1.78, 2.17];
+function apart(boom: number, aspect: number, mph = 0, flying = false, spot = { x, z }) {
+  const cam = new PerspectiveCamera(), y = height(w, spot.x, spot.z), s = makeSled(0, { human: 0, ...spot, y: y + (flying ? 60 : 0), grounded: !flying, vz: -mph / MPH }), at = new Vector3(s.x, s.y, s.z), chase = new Chase(cam, w), sky = new Sky(cam, w), f = new Flight(40); chase.boom = sky.boom = boom;
+  for (let k = 0; k < 240; k++) if (flying) sky.update(s, 0, f, 1 / 60, aspect, false, AHEAD); else chase.update(at, 0, s, 1 / 60, aspect, false, 0, 0);
+  cam.updateMatrixWorld(); const on = (up: number) => new Vector3(s.x, s.y + up, s.z).project(cam); return { flat: Math.hypot(cam.position.x - s.x, cam.position.z - s.z), fov: cam.fov, sled: on(0.35), head: on(HEAD), at: cam.position.toArray() };
+}
+test("on a phone, upright or sideways, the camera stands ten feet further back on the snow and in the air, with the same lens and the rider in the picture", () => {
+  for (const aspect of PHONES) for (const flying of [false, true]) for (const mph of flying ? [0] : [0, 50, 150]) {
+    const was = apart(0, aspect, mph, flying), now = apart(TEN, aspect, mph, flying), why = `${aspect} ${flying} ${mph}`; expect(now.flat - was.flat, why).toBeGreaterThan(TEN - 0.35); expect(now.flat - was.flat, why).toBeLessThan(TEN + 0.35); expect(now.fov, why).toBe(was.fov);
+    for (const p of [now.sled, now.head]) { expect(Math.abs(p.x), why).toBeLessThan(0.05); expect(Math.abs(p.y), why).toBeLessThan(0.8); } expect(now.head.y - now.sled.y, why).toBeLessThan(was.head.y - was.sled.y);
+  }
+});
+test("in the garage the longer view changes nothing, and outside it comes back without a jump", () => {
+  const drive = (boom: number) => { const cam = new PerspectiveCamera(), chase = new Chase(cam, w), s = makeSled(0, { human: 0, grounded: true }), out: number[][] = []; chase.boom = boom; for (let k = 0; k < 360; k++) { s.x = k < 120 ? 6 : 6 - (k - 120) * 0.15; s.z = 0.8; s.y = k < 120 ? w.cabinY : Math.max(w.cabinY, height(w, s.x, s.z)); chase.update(new Vector3(s.x, s.y, s.z), -Math.PI / 2, s, 1 / 60, 0.56, false, 0, 0); out.push(cam.position.toArray()); } return out; };
+  const was = drive(0), now = drive(TEN), more = now.map((p, k) => Math.hypot(...p.map((v, i) => v - was[k][i]))); expect(more.slice(0, 120)).toEqual(Array(120).fill(0)); expect(more.at(-1)).toBeGreaterThan(2.5); for (let k = 121; k < more.length; k++) expect(more[k] - more[k - 1], `${k}`).toBeLessThan(0.4);
 });

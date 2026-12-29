@@ -100,6 +100,8 @@ export class Flight {
     return y;
   }
 }
+/** What three quick presses of the drift button would do right now. */
+export type FlightCue = "fly" | "land" | null;
 /** Three quick presses of one button, with nothing else going on. */
 export class Triple {
   private down = false; private times: number[] = [];

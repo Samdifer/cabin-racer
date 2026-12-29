@@ -49,7 +49,20 @@ export function person(l: Look, pose: Pose): THREE.BufferGeometry {
   const plate = (x: number, y: number, w: number, h: number, color: number, z = -0.42) => b.box(x, T + y, z, w, h, 0.07, color);
   slab(T, N, 0, l.outfit === "waistcoat" ? WHITE : l.coat);
   switch (l.outfit) {
-    case "jacket": plate(0, 0, 0.1, 1.2, l.accent); plate(-0.38, 0.25, 0.34, 0.1, l.accent); plate(0.38, 0.25, 0.34, 0.1, l.accent); slab(N - 0.14, N, 0.05, l.accent); break;
+    case "jacket": plate(0, 0, 0.1, 1.2, l.accent); plate(-0.38, 0.25, 0.34, 0.1, l.accent); plate(0.38, 0.25, 0.34, 0.1, l.accent); slab(N - 0.14, N, 0.05, l.accent);
+      if (l.extra !== "backpack" && l.extra !== "cape") {
+        const inside = 0.2, outside = 0.42;
+        const stripe = (y: number, h: number, color: number, edge: number[][]) => {
+          const points = [-1, 0, 1].flatMap((s): P3[] => {
+            const x = s * 0.5 * lean, lo = T + y + Math.abs(s) * 0.26;
+            return [[x, lo, outside], [x, lo + h, outside], [x, lo, inside], [x, lo + h, inside]];
+          });
+          b.put(points, [[0, 4, 5, 1], [4, 8, 9, 5], [2, 0, 1, 3], [8, 10, 11, 9], ...edge], color);
+        };
+        stripe(0.44, 0.09, BLACK, [[2, 6, 4, 0], [6, 10, 8, 4]]);
+        stripe(0.53, 0.2, l.accent, [[1, 5, 7, 3], [5, 9, 11, 7]]);
+      }
+      break;
     case "puffer": for (let i = 0; i < 4; i++) slab(T + 0.03 + i * 0.3, T + 0.27 + i * 0.3, 0.09, l.coat); plate(0, 0, 0.1, 1.2, l.accent, -0.49); break;
     case "flannel": for (const y of [0.2, 0.55, 0.9]) slab(T + y, T + y + 0.1, 0.015, l.accent); for (const x of [-0.42, 0, 0.42]) for (const z of [-0.4, 0.4]) plate(x * 0.95, 0, 0.09, 1.18, l.accent, z); break;
     case "racer": slab(T + 0.42, T + 0.72, 0.02, l.accent); for (const x of [-0.3, 0.3]) plate(x, 0, 0.12, 1.18, l.accent); plate(0, 0.4, 0.4, 0.36, WHITE, -0.44); plate(0, 0.46, 0.09, 0.24, BLACK, -0.46); break;
@@ -84,7 +97,7 @@ function head(b: Build, l: Look, N: number) {
   if (face !== "beard") b.box(0, N + 0.13, -0.435, 0.24, 0.05, 0.05, eye);
   if (bear) { const y = N + 0.02; for (let i = 0; i < 8; i++) { const a = -0.62 + (i / 7) * (Math.PI + 1.24); b.box(Math.cos(a) * 0.52, y, Math.sin(a) * 0.5, 0.36, 0.95, 0.36, l.coat); } b.round(0, y + 0.86, 0, 0.62, 0.42, 0.26, 14, l.coat).box(0, y + 0.78, -0.56, 0.44, 0.2, 0.3, 0xd9b48a).box(0, y + 0.9, -0.72, 0.16, 0.1, 0.08, BLACK); for (const s of [-1, 1]) b.round(s * 0.42, y + 1, 0, 0.2, 0.14, 0.24, 8, l.coat); return; }
   switch (l.hat) {
-    case "helmet": b.round(0, N + 0.56, 0, 0.6, 0.57, 0.42, 14, c).round(0, N + 0.98, 0, 0.57, 0.3, 0.24, 14, c).box(0, N + 0.66, -0.56, 0.96, 0.1, 0.42, BLACK).box(0, N + 0.7, 0, 0.2, 0.56, 1.18, l.accent); for (const s of [-1, 1]) b.box(s * 0.5, N + 0.08, 0.06, 0.16, 0.56, 0.7, c); b.box(0, N + 0.04, -0.52, 0.6, 0.18, 0.18, c); break;
+    case "helmet": b.round(0, N + 0.56, 0, 0.6, 0.57, 0.42, 14, c).round(0, N + 0.98, 0, 0.57, 0.3, 0.24, 14, c).box(0, N + 0.66, -0.56, 0.96, 0.1, 0.42, BLACK).box(0, N + 0.7, 0, 0.2, 0.56, 1.18, l.accent).box(0, N + 0.58, 0.55, 0.52, 0.18, 0.11, BLACK).box(0, N + 0.63, 0.58, 0.32, 0.08, 0.09, l.accent); for (const s of [-1, 1]) b.box(s * 0.5, N + 0.08, 0.06, 0.16, 0.56, 0.7, c); b.box(0, N + 0.04, -0.52, 0.6, 0.18, 0.18, c); break;
     case "beanie": b.round(0, N + 0.54, 0, 0.53, 0.53, 0.2, 14, l.accent).round(0, N + 0.72, 0, 0.5, 0.3, 0.36, 14, c).round(0, N + 1.06, 0, 0.18, 0.14, 0.22, 8, l.accent); break;
     case "cowboy": b.round(0, N + 0.62, 0, 0.92, 0.92, 0.08, 16, c); for (const s of [-1, 1]) b.bar([s * 0.8, N + 0.68, -0.5], [s * 0.8, N + 0.68, 0.5], 0.28, 0.14, c); b.round(0, N + 0.68, 0, 0.5, 0.5, 0.14, 14, l.accent).round(0, N + 0.8, 0, 0.5, 0.4, 0.42, 14, c).box(0.2, N + 1.2, 0, 0.26, 0.1, 0.62, c).box(-0.2, N + 1.2, 0, 0.26, 0.1, 0.62, c); break;
     case "trapper": b.round(0, N + 0.54, 0, 0.58, 0.58, 0.26, 12, WHITE).round(0, N + 0.78, 0, 0.52, 0.42, 0.34, 12, c).box(0, N + 0.62, -0.54, 0.7, 0.32, 0.12, WHITE); for (const s of [-1, 1]) b.box(s * 0.52, N + 0.02, 0.04, 0.16, 0.62, 0.44, c).box(s * 0.62, N + 0.02, 0.04, 0.08, 0.4, 0.4, WHITE); break;

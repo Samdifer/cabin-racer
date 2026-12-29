@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { Triple } from "../src/flight";
 import { Controls } from "../src/input";
 import { Touch } from "../src/touch";
 
@@ -7,13 +8,13 @@ const put = (on: object, k: string, value: unknown) => Object.defineProperty(on,
 const back = (on: object, k: string, d?: PropertyDescriptor) => { if (d) Object.defineProperty(on, k, d); else Reflect.deleteProperty(on, k); };
 afterEach(() => { for (const [on, k, d] of saved) back(on, k, d); back(navigator, "getGamepads", pads); });
 
-class Node { hidden = false; innerHTML = ""; textContent = ""; style = { transform: "" }; classList = { toggle() {} }; firstElementChild = this as Node; private parts = new Map<string, Node>(); querySelector(q: string) { const n = this.parts.get(q) ?? new Node(); this.parts.set(q, n); return n; } contains(n: unknown) { return n === this; } closest() { return null; } }
+class Node { attrs: Record<string, string> = {}; setAttribute(k: string, v: string) { this.attrs[k] = v; } removeAttribute(k: string) { delete this.attrs[k]; } hidden = false; innerHTML = ""; textContent = ""; style = { transform: "" }; classList = { toggle() {} }; firstElementChild = this as Node; private parts = new Map<string, Node>(); querySelector(q: string) { const n = this.parts.get(q) ?? new Node(); this.parts.set(q, n); return n; } contains(n: unknown) { return n === this; } closest() { return null; } }
 type Kind = "touchstart" | "touchmove" | "touchend" | "touchcancel";
 type Mode = "ride" | "foot" | "skis" | "fly" | "groomer";
 let on: Map<string, (e: unknown) => void>, axis: number;
 beforeEach(() => {
   on = new Map(); axis = 0; put(globalThis, "Element", Node); put(globalThis, "window", { addEventListener() {} });
-  put(globalThis, "document", { createElement: () => new Node(), addEventListener: (k: string, f: (e: unknown) => void) => { on.set(k, f); }, elementFromPoint: (x: number) => x >= 600 ? { id: "t-go" } : null });
+  put(globalThis, "document", { createElement: () => new Node(), addEventListener: (k: string, f: (e: unknown) => void) => { on.set(k, f); }, elementFromPoint: (x: number) => x >= 800 ? { id: "t-drift" } : x >= 600 ? { id: "t-go" } : null });
   put(navigator, "getGamepads", () => [{ index: 0, id: "DualSense", connected: true, mapping: "standard", axes: [axis, 0, 0, 0], buttons: Array.from({ length: 18 }, () => ({ value: 0, pressed: false })) }]);
 });
 
@@ -76,4 +77,33 @@ test.each(["foot", "skis", "fly", "groomer"] as const)("%s keeps its old feel: 5
 test("a controller steers as before, whatever the thumbs do", () => {
   const p = phone(); p.press(FROM); p.move(FROM - 64); p.c.kinds = ["pad"];
   for (const [x, want] of [[0, 0], [0.11, 0], [0.5, 0.3219], [-0.5, -0.3219], [1, 1]]) { axis = x; expect(p.steer()).toBeCloseTo(want, 4); }
+});
+
+function taps(presses: number[][], fps: number, mode: Mode = "ride") {
+  let now = 1000; const clock = spyOn(performance, "now").mockImplementation(() => now); try {
+    const p = phone(mode), triple = new Triple(), todo = presses.flatMap(([a, b]) => [{ at: 1000 + a, go: () => p.press(900, 2) }, { at: 1000 + b, go: () => p.lift(2) }]), fired: number[] = []; p.press(FROM); let wing = false, drift = false, wings = 0, drifts = 0, held = 0;
+    for (const end = 1000 + presses.at(-1)![1] + 600; now < end; now += 1000 / fps) { while (todo.length && todo[0].at <= now) todo.shift()!.go(); const h = p.read(); if (triple.press(h.wing, now / 1000)) fired.push(now - 1000); wings += +(h.wing && !wing); drifts += +(h.drift && !drift); held += +h.drift; wing = h.wing; drift = h.drift; }
+    expect(wing || drift).toBe(false); return { fired, wings, drifts, held: held * 1000 / fps };
+  } finally { clock.mockRestore(); }
+}
+const quick = (n: number, down: number, up: number) => Array.from({ length: n }, (_, k) => [k * (down + up), k * (down + up) + down]);
+test("three quick taps count as three, however quick they are and however slow the picture", () => {
+  for (const mode of ["ride", "foot", "fly"] as const) for (const fps of [20, 30, 60, 120]) for (const [down, up] of [[25, 25], [40, 40], [60, 50], [80, 120], [120, 150]]) {
+    const r = taps(quick(3, down, up), fps, mode), why = `${mode} ${fps} ${down}/${up}`; expect(r.fired, why).toHaveLength(1); expect(r.wings, why).toBe(3); expect(r.fired[0], why).toBeLessThan(2 * (down + up) + 4000 / fps);
+  }
+});
+test("one tap, two taps, a hold and three slow taps are not three quick ones", () => {
+  for (const fps of [20, 60]) { for (const presses of [quick(1, 40, 40), quick(2, 40, 40), [[0, 1500]], quick(3, 100, 500)]) { const r = taps(presses, fps); expect(r.fired).toEqual([]); expect(r.wings).toBe(presses.length); } expect(taps(quick(6, 40, 40), fps).fired).toHaveLength(2); }
+});
+test("drifts, jumps and tricks feel a tap for a tenth of a second and a hold for as long as it lasts, as before", () => {
+  const one = taps(quick(1, 20, 0), 60); expect(one.drifts).toBe(1); expect(one.held).toBeGreaterThan(80); expect(one.held).toBeLessThan(120);
+  const hold = taps([[0, 1000]], 60, "fly"); expect(hold.drifts).toBe(1); expect(hold.held).toBeGreaterThan(980); expect(hold.held).toBeLessThan(1040); expect(taps(quick(3, 40, 40), 60).drifts).toBe(1);
+});
+test("taps from before a pause are gone after it", () => {
+  const p = phone(); p.press(FROM); for (let k = 0; k < 3; k++) { p.press(900, 2); p.lift(2); } p.c.clear(); const triple = new Triple(); for (let k = 0; k < 9; k++) expect(triple.press(p.read().wing, k / 60)).toBe(false);
+});
+test("the drift button says what three taps do, by its own name, and stops saying it", () => {
+  const touch = new Touch(), b = (touch.root as unknown as Node).querySelector("#t-drift"), show = (foot: boolean, fly: boolean, cue: "fly" | "land" | null) => touch.show(true, foot, null, null, null, fly, false, false, false, false, undefined, cue);
+  for (const [foot, fly, cue, name, line] of [[false, false, "fly", "Drift", "3× Fly"], [true, false, "fly", "Jump", "3× Fly"], [false, true, "land", "Trick", "3× Land"], [false, true, "fly", "Trick", "3× Fly"]] as const) { show(foot, fly, cue); expect(b.textContent).toBe(name); expect(b.attrs).toEqual({ "data-cue": line, "aria-label": `${name}. Tap three times to ${cue}` }); }
+  show(false, false, null); expect(b.attrs).toEqual({}); expect(b.textContent).toBe("Drift");
 });
