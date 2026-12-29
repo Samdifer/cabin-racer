@@ -5,6 +5,7 @@ import { crouch, FIT, person, sledFlap, sledShape, sledWing } from "./figure";
 import { type Fx, Tracks } from "./fx";
 import type { Flight } from "./flight";
 import { AHEAD, tilt } from "./gaze";
+import { underCover } from "./garage";
 import { campSled } from "./icefishers";
 import type { Kit } from "./kit";
 import { plastic } from "./light";
@@ -148,7 +149,16 @@ export class Chase {
       if (this.cam.position.y < down) this.cam.position.y = down;
       else this.roofFloor = -Infinity;
     }
-    this.cam.up.set(0, 1, 0); this.cam.lookAt(at.x + Math.sin(a) * ahead, this.y + 1.9 + rise, at.z - Math.cos(a) * ahead); this.cam.rotateZ(this.roll + n(4) * shake * 0.4);
+    this.cam.up.set(0, 1, 0);
+    if (!s.flight && underCover(at, this.w.cabinY)) {
+      const eye = this.cam.position;
+      eye.x = Math.min(9.8, eye.x);
+      eye.z = clamp(eye.z, -.8, 2.4);
+      eye.y = clamp(eye.y, this.w.cabinY + 2.7, this.w.cabinY + 3.65);
+      this.inside = true;
+      this.cam.lookAt(at.x, at.y + 2, at.z);
+    } else this.cam.lookAt(at.x + Math.sin(a) * ahead, this.y + 1.9 + rise, at.z - Math.cos(a) * ahead);
+    this.cam.rotateZ(this.roll + n(4) * shake * 0.4);
     this.fov += (58 + run * 17 + this.pull * 15 - this.fov) * damp(4, dt); frame(this.cam, this.fov, aspect); return clamp((run - 0.45) * 0.75 + this.pull * 0.55, 0, 1.3);
   }
 }

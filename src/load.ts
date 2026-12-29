@@ -91,8 +91,21 @@ export async function clip(value: unknown): Promise<ArrayBuffer> {
   return pack.slice(from, from + size).arrayBuffer();
 }
 
+const SLICE = 4_000_000;
+export function hostPart(id: string, body: Buffer, store: (slice: Buffer) => Download): string {
+  const tag = (where: string) => `<script type="text/plain" id="${id}" ${where}></script>`;
+  if (body.length <= SLICE) { const { url, bytes } = store(body); return tag(`data-url="${url}" data-bytes="${bytes}"`); }
+  const slices = Array.from({ length: Math.ceil(body.length / SLICE) }, (_, i) => store(body.subarray(i * SLICE, (i + 1) * SLICE)));
+  return tag(`data-parts='${JSON.stringify(slices)}'`);
+}
+function hosted(id: string): Download[] {
+  const { parts, url, bytes } = document.getElementById(id)?.dataset ?? {};
+  if (parts) return JSON.parse(parts);
+  return url ? [{ url, bytes: Number(bytes) }] : [];
+}
+
 export async function preloadHosted(ids: readonly string[]): Promise<void> {
-  const parts = ids.flatMap(id => { const { url, bytes } = document.getElementById(id)?.dataset ?? {}; return url ? [{ url, bytes: Number(bytes) }] : []; });
+  const parts = ids.flatMap(hosted);
   if (!parts.length) return;
   (await collect(parts, "Fetching the trail", 0.55)).forEach((blob, i) => kept.set(parts[i].url, Promise.resolve(blob)));
   const later: string[] = JSON.parse(document.getElementById("later")?.textContent || "[]");
@@ -100,8 +113,8 @@ export async function preloadHosted(ids: readonly string[]): Promise<void> {
 }
 
 export async function unpack(id: string) {
-  const part = document.getElementById(id), url = part?.dataset.url;
-  const packed = url ? await file(url) : new Blob([plain(part?.textContent ?? "")]);
+  const files = hosted(id);
+  const packed = new Blob(files.length ? await Promise.all(files.map(f => file(f.url))) : [plain(document.getElementById(id)?.textContent ?? "")]);
   return new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 }
 /** Moves the loading bar and lets the browser draw it before the next heavy piece of work. */

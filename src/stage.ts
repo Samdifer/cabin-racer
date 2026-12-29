@@ -32,6 +32,7 @@ function snowfall(depth: THREE.Texture) {
 }
 
 export class View {
+  indoor = false;
   readonly cam = new THREE.PerspectiveCamera(62, 1, 0.4, 16000); readonly group = new THREE.Group(); readonly land: TerrainView; readonly sets: Scatter[]; /** Snow is drawn over the haze, or a storm would swallow its own flakes. */ readonly air = new THREE.Scene(); private flakes: ReturnType<typeof snowfall>; private before = 0; readonly focus = new THREE.Vector3(); /** Leave out the trees that stand between the camera and `focus`. */ clear = false; readonly vel = new THREE.Vector3(); rush = 0; heat = 0; flash = 0; sonic = 0; snow = 1; /** Snow on the glass, 0 to 1, and which pattern. */ splash = 0; seed = 0;
   constructor(land: TerrainView, w: World, depth: THREE.Texture) { this.land = land; this.flakes = snowfall(depth); this.air.add(this.flakes.mesh); this.sets = scatterSets(w); this.group.add(land.mesh, land.studs, ...this.sets.map(s => s.group)); this.group.visible = false; }
   prepare(sim: number, clock: number, detail: number, h: number, night: number, storm: number, multi = false) {
@@ -68,7 +69,7 @@ export class Stage {
   weather(storm: number) { const { env, sun, hemi } = this.power; this.storm = shared.storm.value = storm; this.scene.environmentIntensity = env * (1 - 0.45 * storm); this.sun.intensity = sun * (1 - 0.93 * storm); this.hemi.intensity = hemi * (1 + 0.1 * storm); }
   resize(w: number, h: number) { const a = Math.max(2, Math.round(w * this.scale)), b = Math.max(2, Math.round(h * this.scale)); if (a === this.size[0] && b === this.size[1]) return; this.size = [a, b]; this.renderer.setSize(a, b, false); this.post.resize(a, b); }
   /** `rects` are [x, y, w, h] from the bottom left, one per active view. `apart` when they show different things in the same place, so one must not cast the other's shadows. */
-  render(rects: [number, number, number, number][], sim: number, clock: number, before: (i: number) => void, apart = false) {
+  render(rects: [number, number, number, number][], sim: number, clock: number, before: (i: number) => THREE.Scene | void, apart = false) {
     const { renderer: r, post, scene, sun, fwd } = this, [W, H] = this.size, t = post.scene, multi = rects.length > 1;
     this.land.flush(r);
     const wantShadow = multi ? 1024 : 1536;
@@ -76,9 +77,23 @@ export class Stage {
     const shadows = this.storm < 0.85;
     sun.shadow.intensity = shadows ? 1 : 0;
     r.info.reset(); shared.clock.value = clock; r.setRenderTarget(t); t.scissorTest = false; t.viewport.set(0, 0, W, H); r.setClearColor(0x000000, 1); r.clear(); r.autoClear = false;
-    const shareShadow = multi && !apart && shadows && this.views[0].focus.distanceToSquared(this.views[1].focus) < 35 * 35;
+    let shareShadow = multi && !apart && shadows && this.views[0].focus.distanceToSquared(this.views[1].focus) < 35 * 35;
     rects.forEach((q, i) => {
-      const v = this.views[i]; this.views.forEach((o, k) => (o.group.visible = k === i)); before(i); v.prepare(sim, clock, this.detail, H * q[3], this.night, this.storm, multi); (shared.focus.value as THREE.Vector3).copy(v.focus);
+      const v = this.views[i];
+      this.views.forEach((o, k) => (o.group.visible = k === i));
+      const room = before(i);
+      v.indoor = !!room;
+      t.viewport.set(q[0] * W, q[1] * H, q[2] * W, q[3] * H);
+      if (multi) { t.scissor.set(q[0] * W, q[1] * H, q[2] * W, q[3] * H); t.scissorTest = true; }
+      if (room) {
+        shareShadow = false;
+        r.shadowMap.autoUpdate = false;
+        r.setRenderTarget(t);
+        r.render(room, v.cam);
+        return;
+      }
+      v.prepare(sim, clock, this.detail, H * q[3], this.night, this.storm, multi);
+      (shared.focus.value as THREE.Vector3).copy(v.focus);
       const updateShadow = shadows ? !shareShadow || i === 0 : !sun.shadow.map;
       if (shadows && updateShadow) {
         v.cam.getWorldDirection(fwd); const texel = 120 / this.shadowSize;
@@ -87,12 +102,10 @@ export class Stage {
         sun.target.position.set(Math.round(fx / texel) * texel, v.focus.y, Math.round(fz / texel) * texel); sun.position.copy(sun.target.position).addScaledVector(SUN, 190); sun.target.updateMatrixWorld();
       }
       r.shadowMap.autoUpdate = updateShadow;
-      t.viewport.set(q[0] * W, q[1] * H, q[2] * W, q[3] * H);
-      if (multi) { t.scissor.set(q[0] * W, q[1] * H, q[2] * W, q[3] * H); t.scissorTest = true; }
       r.setRenderTarget(t); r.render(scene, v.cam);
     });
     r.shadowMap.autoUpdate = true;
     t.scissorTest = false; t.viewport.set(0, 0, W, H);
-    post.finish(rects.map((rect, i) => ({ rect, cam: this.views[i].cam, rush: this.views[i].rush, heat: this.views[i].heat, flash: this.views[i].flash, splash: this.views[i].splash, sonic: this.views[i].sonic, wake: this.wake, seed: this.views[i].seed, air: this.views[i].air })), this.night, clock); r.setRenderTarget(null);
+    post.finish(rects.map((rect, i) => ({ rect, indoor: this.views[i].indoor, cam: this.views[i].cam, rush: this.views[i].rush, heat: this.views[i].heat, flash: this.views[i].flash, splash: this.views[i].splash, sonic: this.views[i].sonic, wake: this.wake, seed: this.views[i].seed, air: this.views[i].air })), this.night, clock); r.setRenderTarget(null);
   }
 }

@@ -47,7 +47,7 @@ const world = makeWorld();
 function makeStage() {
   let target: THREE.WebGLRenderTarget | null = null;
   const clearColor = new THREE.Color();
-  const draws: Draw[] = [];
+  const draws: Draw[] = [], scenes: THREE.Scene[] = [];
   let stage!: Stage;
 
   const renderer = {
@@ -73,6 +73,7 @@ function makeStage() {
     setScissor() {},
     compile() {},
     render(scene: THREE.Scene) {
+      scenes.push(scene);
       if (!stage || scene !== stage.scene) return;
       const sun = scene.children.find((o): o is THREE.DirectionalLight => o instanceof THREE.DirectionalLight)!;
       const hemi = scene.children.find((o): o is THREE.HemisphereLight => o instanceof THREE.HemisphereLight)!;
@@ -121,10 +122,27 @@ function makeStage() {
   };
   place(0, 0);
   place(1, 100);
-  return { stage, place, frame };
+  return { stage, place, frame, draws, scenes };
 }
 
 const passes = (draws: Draw[]) => draws.map(d => d.shadowPass);
+
+test("a room replaces only its rider’s outdoor view, air and shadow pass", () => {
+  const { stage, place, frame, draws, scenes } = makeStage(), room = new THREE.Scene();
+  place(1, 10);
+  frame(SPLIT, 0);
+  for (const inside of [[0], [1], [0, 1]]) {
+    draws.length = scenes.length = 0;
+    stage.render(SPLIT, 0, 1, i => inside.includes(i) ? room : undefined);
+    expect(scenes.filter(s => s === room)).toHaveLength(inside.length);
+    expect(passes(draws)).toEqual(inside.length === 1 ? [true] : []);
+    stage.views.forEach((v, i) => expect(scenes.includes(v.air)).toBe(!inside.includes(i)));
+  }
+  scenes.length = 0;
+  expect(passes(frame(SPLIT, 0))).toEqual([true, false]);
+  expect(scenes).not.toContain(room);
+  expect(scenes).toContain(stage.views[0].air);
+});
 
 test("a blizzard hides shadows without changing the light, then restores them by day or night", () => {
   const { stage, frame } = makeStage();

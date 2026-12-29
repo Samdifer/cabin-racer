@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { Build } from "./build";
 import { dam } from "./dam";
 import { plastic } from "./light";
-import { glowMat, house, sign } from "./props";
+import { pane, pitch } from "./facades";
+import { glowMat, sign } from "./props";
 import type { Circle } from "./sim";
 import { height, type World } from "./world";
 
@@ -15,17 +16,15 @@ export function park(w: World): { group: THREE.Group; solids: Circle[]; boats: B
     const building=(x:number,n:number,yaw:number,marina:boolean)=>{
       const y=height(w,x,-n), angle=yaw*Math.PI/180, c=Math.cos(angle), s=Math.sin(angle);
       const at=(u:number,v:number)=>({x:x+u*c+v*s,z:-n-u*s+v*c});
-      const roof=marina ? 0x147985 : 0x2c443b, wood=marina ? 0xbb7742 : 0x965939;
+      const roof=marina ? 0x2f6b4a : 0x6b6156, wall=marina ? 0xd9d3c3 : 0x66706a, trim=marina ? 0xf1f0ea : 0xb7ab95, frame=marina ? 0xf1f0ea : 0x3b2a20;
+      b.at(x,y,-n,angle); glow.at(x,y,-n,angle);
       const wing=(u:number,v:number,width:number,depth:number,turn:number)=>{
-        const a=at(u,v);
-        b.at(a.x,y,a.z,angle+turn);
-        b.box(0,-2,0,width,2.2,depth,0x70655a);
-        house(b,width,depth,roof,wood);
-        glow.at(a.x,y,a.z,angle+turn);
-        for (let i=-width/2+2;i<width/2-1;i+=3.4) {
-          for (const f of [-1,1]) glow.box(i,1.4,f*depth/2,2.1,2.5,.15,0xffb14a);
-          if (Math.abs(i)<3) continue;
-          b.box(i,1.1,depth/2,.19,3,.38,POST);
+        const [across,deep]=turn ? [depth,width] : [width,depth], high=marina ? 4.8 : turn ? 4.4 : 3.6;
+        b.box(u,-2,v,across,2.2,deep,0x70655a).box(u,.2,v,across,high-.2,deep,wall);
+        pitch(b,u,high,v,across,deep,marina ? 4.4 : 2.4,roof,turn ? 0x4a372a : wall,trim,marina ? .8 : 1.4,turn ? "z" : "x");
+        for (let i=-width/2+2;i<width/2-1;i+=3.4) for (const f of [-1,1]) {
+          if (turn) pane(b,glow,u+f*depth/2,1.2,v-i,2.1,1.8,frame,true);
+          else if (f<0 || Math.abs(i)>3) pane(b,glow,u+i,1.2,v+f*depth/2,2.1,1.8,frame);
         }
         for (let i=-width/2+1.6;i<width/2;i+=3.1) for (const f of [-1,1]) {
           solids.push({...at(u+i*Math.cos(turn)+f*(depth/2-1.2)*Math.sin(turn),v-i*Math.sin(turn)+f*(depth/2-1.2)*Math.cos(turn)),r:1.9,top:y+9.8});
@@ -36,16 +35,26 @@ export function park(w: World): { group: THREE.Group; solids: Circle[]; boats: B
         }
       };
       if (marina) wing(0,0,24,12,0);
-      else { wing(0,-5,32,13,0); wing(-2,4,19,13,Math.PI/2); }
+      else {
+        wing(0,-5,32,13,0); wing(-2,4,19,13,Math.PI/2);
+        b.box(-2,4.6,-4,10,3.6,9,wall); pitch(b,-2,8.2,-4,10,9,1.7,roof,0x4a372a,trim,1.3,"z");
+        for (let v=-8;v<.4;v+=1.2) b.box(-2,4.6,v,10.12,3.6,.14,0x59625d);
+        for (const f of [-1,1]) for (const v of [-6.4,-4,-1.6]) pane(b,glow,-2+f*5,6.9,v,1,.9,trim,true,0);
+        b.box(-12,3.6,-6,2,5,2,wall).box(-12,8.6,-6,2.5,.6,2.5,0x4d4740,true);
+        b.box(5,8,-9,.12,6,.12,0x8b9094);
+      }
       const face=marina ? 6 : 13.5, width=marina ? 13 : 12;
-      b.at(x,y,-n,angle);
-      b.box(0,-.7,face+1,width,1,4,POST).box(0,4.8,face+1,width+.5,.65,4.5,roof)
-        .box(0,5.45,face+1,width+.6,.27,4.6,0xeef4ff,true);
+      b.box(0,-.7,face+1,width,1,4,POST).box(0,4.6,face+2.4,width-1,.32,.4,POST);
+      pitch(b,0,4.9,face+.9,width-1,3.6,1.9,roof,marina ? wall : 0x4a372a,trim,.5,"z");
       for (const f of [-1,1]) {
         b.box(f*(width/2-1),0,face+2.4,.55,5,.55,POST);
+        if (!marina) b.box(f*(width/2-1),0,face+2.4,1,1.7,1,0x7c746b,true);
         solids.push({...at(f*(width/2-1),face+2.4),r:.5,top:y+5.8});
         b.box(f*.76,.25,face+.06,1.48,3.6,.18,0x293f49);
+        glow.box(f*.76,1.5,face+.16,1.05,1.9,.04,0xffb14a);
+        b.box(f*.2,1.8,face+.2,.08,.9,.1,0xd9a93a).box(f*1.62,.25,face+.06,.24,3.84,.3,trim);
       }
+      b.box(0,3.85,face+.06,3,.24,.3,trim).box(0,3.72,face+3.3,width-.7,2.46,.16,frame);
       for (let k=0;k<3;k++) b.box(0,-.8,face+3.5+k*.55,5,1-k*.18,.65,PLANK);
       const placard=sign(marina ? "MARINA" : "VISITOR CENTER","STEAMBOAT LAKE STATE PARK",marina ? "#066477" : "#194b39","#fff4d7");
       const board=new THREE.Mesh(new THREE.PlaneGeometry(width-1,2.25),new THREE.MeshStandardMaterial({map:placard,roughness:.8}));

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { type Choice, Controls } from "../src/input";
 import { connectTouchpad } from "../src/touchpad";
 
-const A = "f20e08b1-3c33-43a2-9985-1172f950fccf", B = "6471413A-A44C-4800-943D-C418CF72BCFB", C = "0d5f1a52-6a5e-4b0e-8f39-6f0f3b1c2d4e", L3 = 10, TOUCH = 17;
+const A = "f20e08b1-3c33-43a2-9985-1172f950fccf", B = "6471413A-A44C-4800-943D-C418CF72BCFB", C = "0d5f1a52-6a5e-4b0e-8f39-6f0f3b1c2d4e", L3 = 10, PS = 16, TOUCH = 17;
 const SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
 const NAMES = ["window", "document", "location", "matchMedia", "EventSource"], had = Object.getOwnPropertyDescriptors(globalThis), nav = ["getGamepads", "maxTouchPoints", "userAgent"].map(k => [k, Object.getOwnPropertyDescriptor(navigator, k)] as const);
 let heard: Record<string, ((e: unknown) => void)[]> = {}, streams: Stream[] = [], now = 0, focused = true, clock = spyOn(performance, "now");
@@ -55,16 +55,44 @@ test("a click that could be either rider's opens nothing and shows the hint", ()
 });
 test("a third controller cannot borrow a rider's L3, and gets no panel", () => {
   const g = game(3); g.press(2, L3); g.click(`${C}.1`); g.press(0, L3); g.click(`${C}.1`); g.press(0, L3, false); g.press(2, L3, false);
-  expect(g.log.hints).toBe(2); expect(g.open()).toEqual([0]); g.click(`${C}.0`); expect(g.open()).toEqual([0]);
+  expect(g.log.hints).toBe(2); expect(g.open()).toEqual([]); g.click(`${C}.0`); expect(g.open()).toEqual([]); g.press(2, TOUCH); expect(g.open()).toEqual([]);
+});
+test("a controller without a rider cannot link early and open a map after joining", () => {
+  const g = game(2, { want: ["pad", "keys"] });
+  g.link(1, B, ".multi"); expect(g.open()).toEqual([]);
+  g.c.want = ["pad", "pad"]; g.wait();
+  g.click(`${B}.0.multi`); expect(g.open()).toEqual([]);
+  g.link(1, B, ".multi"); expect(g.open()).toEqual([1]);
 });
 test("two controllers claiming one rider lose their links until each has been shown again", () => {
-  const g = game(2); g.link(0, A); g.link(0, B); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(1);
-  g.click(`${A}.0`); g.click(`${B}.0`); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(3);
-  g.link(1, B); g.link(0, A); g.click(`${B}.0`); expect(g.open()).toEqual([0]);
-  g.link(1, A); expect(g.open()).toEqual([0, 1]); g.click(`${A}.0`); g.click(`${B}.0`); expect(g.open()).toEqual([0, 1]);
+  const g = game(2); g.link(0, A); g.link(0, B); expect(g.open()).toEqual([0]); expect(g.log.hints).toBe(1);
+  g.click(`${A}.0`); g.click(`${B}.0`); expect(g.open()).toEqual([0]); expect(g.log.hints).toBe(3);
+  g.link(1, B); g.link(0, A); g.click(`${B}.0`); expect(g.open()).toEqual([]);
+  g.link(1, A); expect(g.open()).toEqual([]); g.click(`${A}.0`); g.click(`${B}.0`); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(6);
 });
-test("L3 with a linked touchpad still counts once", () => {
-  const g = game(2); g.link(1, B); expect(g.open()).toEqual([1]); g.link(1, B); expect(g.open()).toEqual([]); g.click(`${B}.1`); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(0);
+test("only the click that links toggles the panel, and every later click does, with L3 held or just let go", () => {
+  const g = game(2); g.press(1, L3); g.wait(); expect(g.open()).toEqual([]); g.click(`${B}.1`); expect(g.open()).toEqual([1]); g.click(`${B}.1`); expect(g.open()).toEqual([]);
+  g.press(1, L3, false); g.click(`${B}.1`); expect(g.open()).toEqual([1]); g.press(1, L3); g.press(1, L3, false); g.wait(); expect(g.open()).toEqual([1]); g.click(`${B}.0`); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(0);
+});
+test("with L3 held on both controllers a linked click works, and a new one links nothing", () => {
+  for (const l3 of [0, 1]) {
+    const g = game(2); g.link(0, A, ".multi"); g.press(0, L3); g.press(1, L3); g.wait(); expect(g.open()).toEqual([0]);
+    g.click(`${B}.${l3}.multi`); expect(g.open()).toEqual([0]); expect(g.log.hints).toBe(1); g.click(`${A}.${l3}.multi`); expect(g.open()).toEqual([]);
+    g.press(0, L3, false); g.press(1, L3, false); g.click(`${B}.0.multi`); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(2);
+  }
+  const solo = game(2, { players: 1 }); solo.press(0, L3); solo.press(1, L3); solo.click(`${A}.0.multi`); expect(solo.log).toEqual({ shared: 1, hints: 0 });
+});
+test("a link that L3 contradicts opens nobody's panel and is dropped", () => {
+  for (const other of [1, 2]) {
+    const g = game(3); g.link(0, A); g.press(other, L3); g.click(`${A}.1`); expect(g.open()).toEqual([0]); g.press(other, L3, false); g.click(`${A}.0`); expect(g.open()).toEqual([0]); expect(g.log.hints).toBe(2);
+  }
+});
+test("the only controller opens its rider's panel even if L3 is let go before the click arrives", () => {
+  const g = game(1); g.click(`${A}.1`); expect(g.open()).toEqual([1]); g.click(`${A}.0`); expect(g.open()).toEqual([]); expect(g.log.hints).toBe(0);
+});
+test("without the helper the touchpad and the PS button work each rider's own panel, and L3 none", () => {
+  const g = game(3, { agent: SAFARI.replace("Version/26.0", "Chrome/140.0") }); expect(streams).toEqual([]);
+  for (const k of [TOUCH, PS]) for (const i of [0, 1]) { g.press(i, L3); g.press(i, k); g.wait(); expect(g.open()).toEqual([i]); g.press(i, L3, false); g.press(i, k, false); g.press(2, k); g.press(2, k, false); expect(g.open()).toEqual([i]); g.press(i, k); g.press(i, k, false); expect(g.open()).toEqual([]); }
 });
 test("one press reported by the page and the helper counts once, and the other rider's still counts", () => {
   const g = game(2); g.link(0, A); g.link(1, B); g.click(`${A}.0`); g.click(`${B}.0`); expect(g.open()).toEqual([]);
@@ -74,7 +102,7 @@ test("one press reported by the page and the helper counts once, and the other r
 test("linking counts once when the page reports the touchpad too, before or after the helper", () => {
   for (const early of [true, false]) {
     const g = game(2); g.press(0, L3); g.wait(); if (early) g.press(0, TOUCH); g.native(`${A}.1`); if (!early) g.press(0, TOUCH);
-    g.press(0, TOUCH, false); g.press(0, L3, false); g.wait(); expect(g.open()).toEqual([0]); g.press(0, TOUCH); g.press(0, TOUCH, false); expect(g.open()).toEqual([]);
+    g.wait(); g.wait(); expect(g.open()).toEqual([0]); g.press(0, TOUCH, false); g.press(0, L3, false); g.wait(); expect(g.open()).toEqual([0]); g.press(0, TOUCH); g.press(0, TOUCH, false); expect(g.open()).toEqual([]);
   }
 });
 test("L3 and a reported touchpad in the same frame open the panel once", () => {

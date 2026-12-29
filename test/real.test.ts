@@ -20,6 +20,8 @@ import { PARK, ParkRun, dropIn } from "../src/downhill";
 import { CREST, JOINS, LAKE_TRAIL, LEAVES, onCrest, overDam, SPAN } from "../src/crest";
 import { dam } from "../src/dam";
 import routes from "../src/routes.json";
+import { trails } from "../src/trails";
+import { lerp } from "../src/util";
 
 setDefaultTimeout(60000);
 const raw = Bun.gunzipSync(await Bun.file(import.meta.dir+"/../src/real.bin").bytes());
@@ -261,17 +263,85 @@ test("Forest Road 42 connects the cabin to both Sand Mountain climbs on the live
   expect(around(world,-3772,291,250).length).toBeGreaterThan(40);
 });
 
+test("both ends of Forest Road 480 feed Road 42, with clear branches to the quarry and the summit",()=>{
+  const line=(ref:string)=>trails.find(t=>t.ref===ref && t.kind!=="winter")!.line;
+  const loop=line("480.1"), access=line("42.1"), spur=line("480.1A"), path=line("1175.1"), quarry=line("480.1B");
+  expect(access).toContainEqual(loop[0]);
+  expect(access).toContainEqual(loop.at(-1)!);
+  expect(loop).toContainEqual(quarry.at(-1)!);
+  expect(loop).toContainEqual(spur.at(-1)!);
+  expect(spur[0]).toEqual(path[0]);
+  for (const road of [loop,spur,path,quarry]) {
+    for (let i=1;i<road.length;i++) {
+      const [x,n]=road[i-1], dx=road[i][0]-x, dn=road[i][1]-n;
+      const steps=Math.ceil(Math.hypot(dx,dn)/2);
+      for (let j=0;j<=steps;j++) {
+        const a=x+dx*j/steps, b=-n-dn*j/steps;
+        expect(edge(world,a,b).past).toBeLessThan(0);
+        expect(kindAt(world,a,b)).toBe(ROAD);
+        expect(around(world,a,b,4)).toHaveLength(0);
+      }
+    }
+  }
+});
+
+test("Trail 1175 keeps the USGS survey's steepest 20 m near the marked climb",()=>{
+  const surveyPeak=28.347, surveyDistance=948.25;
+  const line=trails.find(t=>t.ref==="1175.1")!.line, y:number[]=[];
+  let next=0, run=0;
+  for (let i=1;i<line.length;i++) {
+    const [x,n]=line[i-1], [bx,bn]=line[i], d=Math.hypot(bx-x,bn-n);
+    for (;next<=run+d;next++) y.push(height(world,lerp(x,bx,(next-run)/d),-lerp(n,bn,(next-run)/d)));
+    run+=d;
+  }
+  const pitch=y.slice(20).map((h,i)=>Math.atan(Math.abs(h-y[i])/20)*180/Math.PI), peak=Math.max(...pitch);
+  expect(Math.abs(peak-surveyPeak)).toBeLessThan(2.6);
+  expect(Math.abs(pitch.indexOf(peak)+10-surveyDistance)).toBeLessThan(5);
+});
+
+test("both Sand Mountain summits keep their relief above the lake and the flanks carry varied stands",()=>{
+  expect(height(world,-6877,2399)).toBeWithin(861,865);
+  expect(height(world,-5945,3355)).toBeWithin(855,860);
+  expect(height(world,-6877,2399)-height(world,-6855,2399)).toBeGreaterThan(8);
+  const t=world.trees;
+  let aspens=0, firs=0, broad=0, slim=0;
+  for(let k=0;k<t.n;k++) {
+    if(!t.size[k] || Math.hypot(t.x[k]+5945,t.z[k]-3355)>2000) continue;
+    if(t.kind[k]) aspens++; else firs++;
+    if(t.width![k]>1.4) broad++;
+    if(t.width![k]<.8) slim++;
+  }
+  expect(aspens).toBeGreaterThan(3000);
+  expect(firs).toBeGreaterThan(25000);
+  expect(slim).toBeGreaterThan(1000);
+  expect(broad).toBeGreaterThan(1000);
+});
+
+test("the valley includes aspens over 22 m and conifers under 5 m",()=>{
+  const t=world.trees;
+  let tallAspens=0, shortConifers=0;
+  for(let k=0;k<t.n;k++) {
+    if(t.size[k]<=0) continue;
+    if(t.kind[k] && t.size[k]*8.5>22) tallAspens++;
+    if(!t.kind[k] && t.size[k]*12<5) shortConifers++;
+  }
+  expect(tallAspens).toBeGreaterThan(1000);
+  expect(shortConifers).toBeGreaterThan(100);
+});
+
 function hahnsPeak() {
   let peak=0;
   for(let j=0;j<70;j++) for(let i=0;i<70;i++) peak=Math.max(peak,height(world,3881+i,-6450+j));
   return peak;
 }
 
-test("the highest moose is on Sand Mountain and the lookout road still reaches Hahns Peak",()=>{
+test("the highest moose is on Sand Mountain North and the lookout road still reaches Hahns Peak",()=>{
   const calves=new Calves(world,undefined);
   for (const c of calves.spots) expect(calves.take(c.x,c.y,c.z)?.what).toBe(c.what);
   const peak=calves.spots.find(s=>s.what==="Highest summit")!;
-  expect(Math.hypot(peak.x+5945,peak.z-3355)).toBeLessThan(50);
+  expect(Math.hypot(peak.x+6877,peak.z-2399)).toBeLessThan(25);
+  expect(height(world,peak.x,peak.z)).toBeGreaterThan(height(world,-5945,3355));
+  expect(around(world,peak.x,peak.z,4)).toHaveLength(0);
   const {x,z,spacing}=world.beds.find(b=>b.road.kind==="summit")!;
   expect(hahnsPeak()).toBeGreaterThan(845);
   expect(Math.hypot(x.at(-1)!-3916,z.at(-1)!+6415)).toBeLessThan(30);
@@ -409,6 +479,19 @@ test("the summit flight goes from the lake to the lookout and back clear of terr
 
 const lakeRoads=world.roads.filter(r=>r.name===LAKE_TRAIL), lakeBed=world.beds.find(b=>b.road.name===LAKE_TRAIL)!;
 const offAxis=(x:number,z:number)=>{const [[a,b],[c,d]]=CREST;return Math.abs((x-a)*(d-b)-(-z-b)*(c-a))/SPAN;};
+
+test("the straight way between summit rings stays above the surveyed treetops",()=>{
+  const w=world;
+  const {rings}=layRings(w), hit=new Set<number>();
+  for (let i=1;i<rings.length;i++) {
+    const a=rings[i-1], b=rings[i], steps=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/2);
+    for (let j=0;j<=steps;j++) {
+      const f=j/steps, x=a.x+(b.x-a.x)*f, z=a.z+(b.z-a.z)*f, y=a.y+(b.y-a.y)*f-6;
+      for (const k of around(w,x,z,12)) if (w.trees.y[k]+w.trees.size[k]*12>=y) hit.add(i);
+    }
+  }
+  expect([...hit]).toEqual([]);
+});
 
 test("the lake trail and its race both run along the top of the dam, and no copy is left on the ice",()=>{
   expect(lakeRoads).toHaveLength(1);

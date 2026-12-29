@@ -48,7 +48,7 @@ function game(pads: number, playing: boolean, want: Choice = [null, null], playe
   const frame = (dt = 0.1): Hands[] => { c.plan(players); c.pollStart(); c.menus(dt); return c.kinds.map((_, i) => { const h = c.read(i, dt); return { ...h, ahead: h.ahead + 0, aimY: h.aimY + 0 }; }); };
   const press = (pad: number, ...keys: number[]) => all[pad]?.buttons.forEach((b, i) => { b.pressed = keys.includes(i); b.value = b.pressed ? 1 : 0; });
   const prevented: string[] = [], key = (code: string, o: { repeat?: boolean; target?: Item } = {}) => on.keydown({ code, repeat: false, target: body, preventDefault() { prevented.push(code); }, ...o }), up = (code: string) => on.keyup({ code });
-  return { c, maps, log, frame, press, key, up, prevented, tap: (pad: number, k: number) => { press(pad, k); const h = frame(); press(pad); frame(); return h; }, type: (code: string) => { key(code); up(code); frame(); }, axes: (pad: number, ...a: number[]) => { const p = all[pad]; if (p) p.axes = a; }, pull: (i: number) => { all[i] = null; }, put: (i: number) => { all[i] = make(i); } };
+  return { c, maps, log, frame, press, key, up, prevented, tap: (pad: number, k: number) => { press(pad, k); const h = frame(); press(pad); frame(); return h; }, type: (code: string) => { key(code); up(code); frame(); }, axes: (pad: number, ...a: number[]) => { const p = all[pad]; if (p) p.axes = a; }, pull: (i: number) => { all[i] = null; }, put: (i: number) => { all[i] = make(i); }, all };
 }
 const list = (seat: number, click?: (id: string) => void) => ["name", "hat", "coat", "ready"].map((k, i) => { const o = { id: `s${seat}-${k}`, box: [seat * 500, i * 40, 100, 30] as Box, click: () => click?.(k) }; return k === "name" ? new Field(o) : new Item("button", o); });
 function pane(seat: number, click?: (id: string) => void) { const root = new Item("div", { box: [seat * 500, 0, 400, 400] }, ...list(seat, click), new Item("button", { cls: "back", id: `s${seat}-back`, box: [seat * 500, 160, 100, 30], click: () => click?.("back") })); body.append(root); return root; }
@@ -56,12 +56,39 @@ const html = (e: Item) => e as unknown as HTMLElement, lit = (root: Item) => roo
 const CALM = { throttle: 0, brake: 0, steer: 0, boost: false, drift: false, reeling: false, use: false, reset: false, toss: false, look: false, ahead: 0, glass: false, aimX: 0, aimY: 0, wing: false, fire: false, missile: false, scope: false };
 
 test("each rider's map button opens only their own map, even while the other one is held", () => {
-  const g = game(3, true); for (const k of [17, 8, 16, 10]) {
+  const g = game(3, true); for (const k of [17, 8, 16]) {
     g.maps.length = 0; g.press(0, k); g.frame(); g.frame(); expect(g.maps).toEqual([0]);
     g.press(1, k); g.frame(); expect(g.maps).toEqual([0, 1]); g.press(0); g.frame(); g.press(0, k); g.frame(); expect(g.maps).toEqual([0, 1, 0]); g.press(0); g.press(1); g.frame();
   }
   g.maps.length = 0; g.press(0, 17); g.press(1, 17); g.frame(); expect(g.maps).toEqual([0, 1]); g.press(2, 17); g.frame(); expect(g.maps).toEqual([0, 1]);
   g.press(0, 9); g.frame(); g.press(1, 9); g.frame(); expect(g.log.pauses).toBe(2);
+});
+test("L3 while steering at full throttle changes nothing for either rider, and leaves an open map open", () => {
+  const g = game(2, true);
+  const drive = (...more: number[]) => {
+    for (const i of [0, 1]) { g.press(i, 7, ...more); g.axes(i, 0.7, 0, 0, 0); }
+    return g.frame();
+  };
+  const before = drive();
+  expect(before.every(h => h.throttle === 1 && h.steer > 0.5)).toBe(true);
+  for (let k = 0; k < 3; k++) { expect(drive(10)).toEqual(before); expect(drive(10)).toEqual(before); expect(drive()).toEqual(before); }
+  expect(g.maps).toEqual([]);
+  for (const k of [17, 16, 8]) {
+    g.maps.length = 0; g.press(1, 7, 10); g.frame();
+    g.press(1, 7, 10, k); g.frame(); g.press(1, 7, k); g.frame(); g.press(1, 7); g.frame();
+    expect(g.maps).toEqual([1]);
+  }
+  const root = pane(1); g.c.pane(1, { root: html(root) }); g.frame(); g.maps.length = 0;
+  for (const i of [0, 1]) g.tap(i, 10);
+  expect(g.maps).toEqual([]); expect(root.querySelector("#s1-back")?.clicks).toBe(0); expect(lit(root)).toBe("name");
+});
+test("L3 cannot take or keep control of a solo ride", () => {
+  const g = game(2, true, [null, null], 1);
+  g.press(1, 10); g.frame(); expect(g.c.padOf(0)?.index).toBe(0);
+  g.axes(0, 0.7, 0, 0, 0); expect(g.frame()[0].steer).toBeGreaterThan(0.5);
+  g.axes(0, 0, 0, 0, 0); g.press(1); g.frame(); expect(g.maps).toEqual([]);
+  g.press(0, 10); g.frame(); g.press(1, 7); expect(g.frame()[0].throttle).toBe(1); expect(g.c.padOf(0)?.index).toBe(1);
+  g.press(1, 10, 17); g.frame(); g.frame(); expect(g.maps).toEqual([undefined]);
 });
 test("alone or paused the map stays shared, and the left stick button does nothing", () => {
   const solo = game(1, true, [null, null], 1); solo.tap(0, 17); solo.tap(0, 10); solo.key("Quote"); expect(solo.maps).toEqual([undefined, undefined]); expect(solo.maps.length).toBe(2);
@@ -178,4 +205,36 @@ test("every controller moves the full map, but never with what was held before i
 test("closing the full map with a trigger held does not start the sled", () => {
   const g = game(1, false, [null, null], 1), root = new Item("div", { cls: "sheet" }); body.append(root); g.c.chartOpen({ root: html(root) }); g.frame(); g.press(0, 7); g.axes(0, 0, 0, 1, 0); g.frame();
   root.remove(); g.c.playing = true; g.c.clear(); expect(g.frame()[0]).toMatchObject({ throttle: 0, aimX: 0 }); g.press(0); g.axes(0, 0, 0, 0, 0); g.frame(); g.press(0, 7); g.axes(0, 0, 0, 1, 0); expect(g.frame()[0]).toMatchObject({ throttle: 1, aimX: 1 });
+});
+test("alone with two controllers, the one in use rides: every button, both sticks and a light trigger", () => {
+  const g = game(2, true, [null, null], 1), [, second] = g.all, idle = () => { g.press(0); g.press(1); g.axes(0, 0, 0, 0, 0); g.axes(1, 0, 0, 0, 0); g.frame(); };
+  const active = (): number | undefined => { const h = g.frame(); expect(h.length).toBe(1); return g.c.padOf(0)?.index; };
+  expect(active()).toBe(0); g.press(1, 3); expect(g.frame()[0].use).toBe(true); expect(g.frame()[0].use).toBe(false); idle(); expect(active()).toBe(1);
+  g.press(1, 3); g.axes(1, 0, -1, 0, 0); g.c.plan(1); expect(g.c.read(0, 0.1, "foot")).toMatchObject({ use: true, ahead: 1 }); idle(); g.press(1, 3); expect(g.frame()[0].use).toBe(true); idle();
+  g.press(0, 7); expect(g.frame()[0].throttle).toBe(1); idle(); second!.buttons[7].value = 0.3; expect(g.frame()[0].throttle).toBeCloseTo(0.3); expect(active()).toBe(1); idle();
+  g.press(0, 0); expect(g.frame()[0].boost).toBe(true); idle(); g.axes(1, 1, 0, 0, 0); expect(g.frame()[0].steer).toBeCloseTo(1); idle(); expect(active()).toBe(1);
+  g.press(0, 0); g.frame(); idle(); g.axes(1, 0, 0, 0.45, -0.45); const h = g.frame()[0]; expect(h.aimX).toBeGreaterThan(0); expect(h.aimY).toBeGreaterThan(0);
+  idle(); g.tap(0, 8); expect(active()).toBe(0); expect(g.maps).toEqual([undefined]);
+});
+test("alone, a held controller keeps the ride, two never mix, and the other one takes over after the release", () => {
+  const g = game(2, true, [null, null], 1); g.press(1, 7); expect(g.frame()[0].throttle).toBe(1); g.press(0, 6, 3); g.axes(0, -1, 0, 1, 0);
+  for (let k = 0; k < 3; k++) expect(g.frame()[0]).toMatchObject({ throttle: 1, brake: 0, steer: 0, use: false, aimX: 0 });
+  g.press(1); expect(g.frame()[0]).toMatchObject({ throttle: 0, brake: 1, use: true, aimX: 1 }); expect(g.c.padOf(0)?.index).toBe(0);
+});
+test("alone, a drifting stick neither takes the ride nor holds on to it", () => {
+  const g = game(2, true, [null, null], 1); g.axes(1, 0.2, 0.1, -0.2, 0.1); g.all[1]!.buttons[7].value = 0.05; g.frame(); expect(g.c.padOf(0)?.index).toBe(0);
+  g.tap(1, 3); g.frame(); expect(g.c.padOf(0)?.index).toBe(1); g.press(0, 7); expect(g.frame()[0]).toMatchObject({ throttle: 1, steer: 0 }); expect(g.c.padOf(0)?.index).toBe(0);
+});
+test("alone, the controller in use is known by its index, not its place in the list, and the other one steps in when it goes", () => {
+  const g = game(3, true, [null, null], 1); g.pull(0); g.press(2, 7); expect(g.frame()[0].throttle).toBe(1); g.press(2); g.frame(); expect(g.c.padOf(0)?.index).toBe(2);
+  g.all.reverse(); g.frame(); expect(g.c.padOf(0)?.index).toBe(2); g.all.reverse(); g.put(0); g.frame(); expect(g.c.padOf(0)?.index).toBe(2);
+  g.pull(2); expect(g.c.padOf(0)?.index).toBe(0); g.frame(); g.press(1, 3); expect(g.frame()[0].use).toBe(true); expect(g.c.padOf(0)?.index).toBe(1);
+});
+test("alone, a button held on the second controller through a closing map stays quiet until it is let go", () => {
+  const g = game(2, false, [null, null], 1), root = new Item("div", { cls: "sheet" }); body.append(root); g.c.chartOpen({ root: html(root) }); g.frame(); g.press(1, 7, 1); g.frame();
+  root.remove(); g.c.playing = true; g.c.clear(); expect(g.frame()[0]).toEqual(CALM); g.press(1); g.frame(); g.press(1, 7, 1); expect(g.frame()[0]).toMatchObject({ throttle: 1, drift: true });
+});
+test("the controller used alone changes no seat with two riders, and a picked keyboard stays the only one", () => {
+  const g = game(2, true, [null, null], 1); g.tap(1, 3); expect(g.c.padOf(0)?.index).toBe(1); g.c.plan(2); expect([0, 1].map(i => g.c.padOf(i)?.index)).toEqual([0, 1]);
+  const keys = game(2, true, ["keys", null], 1); keys.press(1, 7, 3); keys.axes(1, 1, 0, 1, 0); expect(keys.frame()[0]).toEqual(CALM); expect(keys.c.padOf(0)).toBeUndefined();
 });

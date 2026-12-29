@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { address } from "./address";
 import { Build } from "./build";
 import { bed, CROSSINGS, DAYLIGHT, FORK, GAP, LANE, offset, place, RIDGE, road } from "./canyon";
+import { FACADES } from "./facades";
 import { roads } from "./roads";
 import { outdoor, plastic } from "./light";
 import { open } from "./stunts";
@@ -56,6 +58,21 @@ export function village(w: World) {
     if (!tile) { tile={walls:new Build(),lights:new Build()}; tiles.set(k,tile); }
     const b=tile.walls.at(h.x,h.y-.2,h.z,h.yaw), glow=tile.lights.at(h.x,h.y-.2,h.z,h.yaw);
     if (w.level.route) b.box(0,-2.6,0,h.w,2.6,h.d,0x655a54);
+    const {id}=address(h,i,!!w.level.route), facade=FACADES[id];
+    if (facade) {
+      for (const s of facade(b,glow,h.w,h.d)) {
+        const map=sign(s.text,s.sub,s.bg,s.fg,1024,Math.round(1024*s.h/s.w)), face=new THREE.PlaneGeometry(s.w,s.h);
+        const paint=new THREE.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.3,roughness:.6});
+        for (const [x,y,z,side] of s.at) {
+          const m=new THREE.Mesh(face,paint);
+          m.name=id+"-sign";
+          m.position.set(x,y,z).applyAxisAngle(THREE.Object3D.DEFAULT_UP,h.yaw).add(new THREE.Vector3(h.x,h.y-.2,h.z));
+          m.rotation.y=h.yaw+(side>0 ? 0 : Math.PI);
+          group.add(m);
+        }
+      }
+      return;
+    }
     house(b,h.w,h.d,h.roof,[0x8d5a34,0xa8713f,0x74503a][i%3]);
     for (const s of [-1,1]) {
       glow.box(h.w/4,1.9,s*h.d/2,Math.min(2,h.w*.43),1.6,.2,0xffb14a);
@@ -140,8 +157,8 @@ export function scatterSets(w: World) {
   const cv = new Build(); cv.box(0, 0, 0, 0.5, 1.7, 0.5, 0x2a2f38).box(0, 1.7, 0, 3.6, 2.6, 0.5, 0x15181d, true); for (const f of [-1, 1]) for (const o of [-0.9, 0.7]) for (const k of [-1, 1]) cv.put([[o - 0.35, 3, f * 0.28], [o + 0.35, 3, f * 0.28], [o - 0.45, 3 + k * 1.05, f * 0.28], [o - 1.15 + 0.0, 3 + k * 1.05, f * 0.28]], [f * k > 0 ? [0, 1, 2, 3] : [3, 2, 1, 0]], 0xffc21a);
   const boardGeo = cv.geometry();
   const all: Scatter[] = [
-    new Scatter({ ...tr, pick: i => tr.kind[i] === 0 }, [{ geo: conifer(0), to: 68, cap: 800, shadow: true }, { geo: conifer(1), to: 210, cap: 3000 }, { geo: conifer(2), to: 820, cap: 20000 }, { geo: conifer(3), to: 2400, cap: 20000 }], m, 8, { radius: 3.17, top: 12.8 }),
-    new Scatter({ ...tr, pick: i => tr.kind[i] === 1 }, [{ geo: aspen(0), to: 85, cap: 700, shadow: true }, { geo: aspen(1), to: 1500, cap: 4000 }], m, 6, { radius: 2.2, top: 9 }),
+    new Scatter({ ...tr, pick: i => tr.kind[i] === 0 }, [{ geo: conifer(0), to: 68, cap: 800, shadow: true }, { geo: conifer(1), to: 210, cap: 3000 }, { geo: conifer(2), to: 820, cap: 20000 }, { geo: conifer(3), to: 2400, cap: t.open ? 32000 : 20000 }], m, 8, { radius: 3.17, top: 12.8 }),
+    new Scatter({ ...tr, pick: i => tr.kind[i] === 1 }, [{ geo: aspen(0), to: 85, cap: 700, shadow: true }, { geo: aspen(1), to: 1500, cap: t.open ? 6000 : 4000 }], m, 6, { radius: 2.2, top: 9 }),
     new Scatter({ ...curb.done(), blown: blown(curb.done()) }, [{ geo: brickGeo(0.8, 0.62, 3.1), to: 85, cap: 600 }, { geo: brickGeo(0.8, 0.62, 3.1, false), to: 700, cap: 6000 }], m, 2),
     new Scatter({ ...board.done(), blown: blown(board.done()) }, [{ geo: boardGeo, to: 95, cap: 120, shadow: true }, { geo: boardGeo, to: 520, cap: 400 }], m, 4),
   ];

@@ -75,6 +75,7 @@ test("no bird is ever on the ground: each sits on top of a standing tree of its 
   worlds.forEach((w, n) => {
     const b = new Birds(w), t = w.trees; for (const seed of [1, 2, 3]) {
       b.reset(seed); const sit = b.all.filter(q => !q.round), check = () => { expect(new Set(sit.map(q => q.tree)).size).toBe(sit.length); for (const q of sit) { const why = `${LEVELS[n].id} ${KINDS[q.kind].id}`; expect(q.tree, why).toBeGreaterThanOrEqual(0); expect(t.gone[q.tree], why).toBe(0); expect(!!t.kind[q.tree], why).toBe(KINDS[q.kind].id === "magpie"); expect(q.y - height(w, q.x, q.z), why).toBeGreaterThan(4.5); expect(Math.hypot(q.x, q.z), why).toBeLessThan(EDGE); } };
+      for (let i = -4; i < 4; i++) for (let j = -4; j < 4; j++) for (const q of b.district(i, j)) if (!q.round) expect(q.y - height(w, q.x, q.z), `${LEVELS[n].id} ${seed} ${KINDS[q.kind].id}`).toBeGreaterThan(4.5);
       check(); const down = sit.map(q => q.tree); for (const i of down) t.gone[i] = 14; b.update(1 / 60, 1, [{ x: 0, y: 0, z: 0 }]); check(); expect(sit.some(q => down.includes(q.tree))).toBe(false); for (const i of down) t.gone[i] = 0;
     }
   });

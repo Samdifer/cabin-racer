@@ -27,6 +27,10 @@ test("each map button opens and closes once per press even while paused", () => 
   }
   expect(toggles).toBe(6);
 });
+test("the map row names the buttons that open it on each controller", () => {
+  const cell = HELP.find(r => r[0] === "The whole map")![3];
+  expect(cell.match(/\[[^\]]+\]/g)).toEqual(["[Touchpad]", "[PS]", "[Create]", "[View]"]);
+});
 test("a sled that slows down in a slide is not towed at once", () => { const { c, press } = hands(); press(5, 7); for (let i = 0; i < 20; i++) c.read(0, 0.1); expect(c.read(0, 0.1, "ride", false, 0.5).reset).toBe(false); });
 test("every button is named in brackets, so it can be drawn", () => {
   for (const kind of ["pad", "keys"] as const) for (const n of [keyNames(0, kind), keyNames(1, kind), keyNames(0, kind, true)]) for (const v of Object.values(n)) expect(v).toMatch(/\[[^\]]+\]/);

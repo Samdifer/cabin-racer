@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Build } from "./build";
 import type { Spot } from "./extras";
 import { plastic } from "./light";
-import { flocks as wildFlocks } from "./roster";
+import { branch, flocks as wildFlocks, perchable } from "./roster";
 import { around } from "./spots";
 import { clamp, damp, rng, wrapAngle } from "./util";
 import { edge, height, ICE, key, kindAt, type World } from "./world";
@@ -86,10 +86,10 @@ export class Birds {
   /** Put a bird on top of the free tree that suits it best, between `near` and `far` metres from a spot, or as close to that as there is one. */
   private settle(b: Bird, x: number, z: number, near: number, far: number, r: () => number) {
     const t = this.w.trees, k = KINDS[b.kind], used = new Set(this.all.map(o => (o === b ? -1 : o.tree))); let low = Infinity;
-    this.sites.forEach((s, i) => { if (!s.size || used.has(i) || !!t.kind[i] !== !!k.aspen || t.size[i] <= 0 || this.down(i) || edge(this.w, t.x[i], t.z[i]).past > -30) return; const d = Math.hypot(t.x[i] - x, t.z[i] - z), cost = (k.home?.(s) ?? 0) + Math.max(0, near - d, d - far) * 0.1 + r() * 4; if (cost < low) { low = cost; b.tree = i; } });
+    this.sites.forEach((s, i) => { if (!s.size || used.has(i) || !!t.kind[i] !== !!k.aspen || !perchable(t, i) || this.down(i) || edge(this.w, t.x[i], t.z[i]).past > -30) return; const d = Math.hypot(t.x[i] - x, t.z[i] - z), cost = (k.home?.(s) ?? 0) + Math.max(0, near - d, d - far) * 0.1 + r() * 4; if (cost < low) { low = cost; b.tree = i; } });
     this.perch(b, b.tree); b.yaw = Math.atan2(-b.x, b.z) + (r() - 0.5) * 1.6; // more or less towards the cabin, where you come from
   }
-  private perch(b: Bird, i: number) { const t = this.w.trees; b.tree = i; b.x = t.x[i]; b.z = t.z[i]; b.y = t.y[i] + (KINDS[b.kind].aspen ? 6.7 : 11.75) * t.size[i]; }
+  private perch(b: Bird, i: number) { const t = this.w.trees; b.tree = i; b.x = t.x[i]; b.z = t.z[i]; b.y = t.y[i] + branch(t, i); }
   reset(seed: number) {
     this.seed = seed; this.districts.clear(); this.close.length = 0; this.hush = 0; for (const m of this.flocks.flat()) { m.count = 0; m.visible = false; }
     const r = rng(seed); for (const m of this.marked) m.clear(); this.calls.length = 0; for (const b of this.all) { b.tree = -1; b.met = false; } if (this.fixed) return this.populate(r);
@@ -117,9 +117,9 @@ export class Birds {
   district(i: number, j: number): Bird[] {
     if (this.fixed) return [];
     const id = (i + 512) * 1024 + j + 512, known = this.districts.get(id); if (known) return known;
-    const { w } = this, t = w.trees, list: Bird[] = [], r = rng(Math.imul(this.seed + 1, 7919) ^ Math.imul(id, 0x9e3779b1)), x0 = i * DISTRICT, z0 = j * DISTRICT, woods: [number[], number[]] = [[], []], used = new Set(this.all.map(b => b.tree)); this.districts.set(id, list);
-    for (let x = x0 + 4; x < x0 + DISTRICT; x += 8) for (let z = z0 + 4; z < z0 + DISTRICT; z += 8) for (const k of w.grid.get(key(x, z)) ?? []) if (t.size[k] > 0 && !used.has(k) && Math.hypot(t.x[k], t.z[k]) > YARD && edge(w, t.x[k], t.z[k]).past < -30) woods[t.kind[k] ? 1 : 0].push(k);
-    const [pines, aspens] = woods, trees = pines.length + aspens.length, wet = !this.wet.length || this.shore(x0 + DISTRICT / 2, z0 + DISTRICT / 2) < 2000, likes = (k: Kind) => (k.id === "hawk" ? trees < 260 : k.id === "eagle" ? wet : k.id === "nest" ? wet && pines.length > 5 : k.aspen ? aspens.length > 0 : pines.length > 5), first = i * 3 + j * 7 + this.seed, groups: Spot[] = [];
+    const { w } = this, t = w.trees, list: Bird[] = [], r = rng(Math.imul(this.seed + 1, 7919) ^ Math.imul(id, 0x9e3779b1)), x0 = i * DISTRICT, z0 = j * DISTRICT, woods: [number[], number[]] = [[], []], used = new Set(this.all.map(b => b.tree)); let trees = 0; this.districts.set(id, list);
+    for (let x = x0 + 4; x < x0 + DISTRICT; x += 8) for (let z = z0 + 4; z < z0 + DISTRICT; z += 8) for (const k of w.grid.get(key(x, z)) ?? []) if (t.size[k] > 0 && !used.has(k) && Math.hypot(t.x[k], t.z[k]) > YARD && edge(w, t.x[k], t.z[k]).past < -30) { trees++; if (perchable(t, k)) woods[t.kind[k] ? 1 : 0].push(k); }
+    const [pines, aspens] = woods, wet = !this.wet.length || this.shore(x0 + DISTRICT / 2, z0 + DISTRICT / 2) < 2000, likes = (k: Kind) => (k.id === "hawk" ? trees < 260 : k.id === "eagle" ? wet : k.id === "nest" ? wet && pines.length > 5 : k.aspen ? aspens.length > 0 : pines.length > 5), first = i * 3 + j * 7 + this.seed, groups: Spot[] = [];
     for (let n = 0, want = trees < 6 ? 1 : trees < 40 ? 2 : 3; n < 10 && groups.length < want; n++) {
       const kind = (((first + n * 3) % 10) + 10) % 10, k = KINDS[kind], [few, many] = FLOCK[k.id], count = few + Math.floor(r() * (many - few + 1)); if (!likes(k)) continue;
       if (k.at === "sky") {
@@ -149,7 +149,7 @@ export class Birds {
     for (const [body, ...wings] of flocks) for (const m of [body, ...wings]) { m.count = body.count; m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = true; }
   }
   private flit(b: Bird) {
-    const { trees: t } = this.w, far = (i: number) => Math.hypot(t.x[i] - b.x, t.z[i] - b.z), used = new Set([...this.all, ...this.districts.values()].flat().map(o => o.tree)), free = around(this.w, b.x, b.z, 120).filter(i => t.size[i] > (this.fixed && KINDS[b.kind].at === "nest" ? 1 : 0) && !this.down(i) && !!t.kind[i] === !!KINDS[b.kind].aspen && !used.has(i) && far(i) > 8).sort((p, q) => far(p) - far(q)); if (free.length) this.perch(b, free[0]); return free.length > 0;
+    const { trees: t } = this.w, far = (i: number) => Math.hypot(t.x[i] - b.x, t.z[i] - b.z), used = new Set([...this.all, ...this.districts.values()].flat().map(o => o.tree)), free = around(this.w, b.x, b.z, 120).filter(i => perchable(t, i) && t.size[i] > (this.fixed && KINDS[b.kind].at === "nest" ? 1 : 0) && !this.down(i) && !!t.kind[i] === !!KINDS[b.kind].aspen && !used.has(i) && far(i) > 8).sort((p, q) => far(p) - far(q)); if (free.length) this.perch(b, free[0]); return free.length > 0;
   }
   holds(tree: number) { return this.all.some(b => b.tree === tree) || this.close.some(b => b.tree === tree); }
   /** Middle of a bird, for aiming at. */

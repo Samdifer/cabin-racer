@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { lamps, shared, SUN } from "./light";
-export interface ViewFx { rect: [number, number, number, number]; cam: THREE.PerspectiveCamera; rush: number; heat: number; flash: number; /** Snow on the glass, 0 to 1, and which pattern. */ splash: number; seed: number; sonic: number; /** What is drawn over the haze. */ air: THREE.Scene; wake: THREE.Object3D }
+export interface ViewFx { indoor?: boolean; rect: [number, number, number, number]; cam: THREE.PerspectiveCamera; rush: number; heat: number; flash: number; /** Snow on the glass, 0 to 1, and which pattern. */ splash: number; seed: number; sonic: number; /** What is drawn over the haze. */ air: THREE.Scene; wake: THREE.Object3D }
 const VERT = "varying vec2 uv0; void main(){ uv0 = uv; gl_Position = vec4(position.xy,0.,1.); }";
 /** Own small pipeline: scene in HDR, haze and sky from depth, bloom, then grade with speed blur. Runs per view so two cameras share one frame. */
 export class Post {
@@ -15,7 +15,7 @@ export class Post {
     const t = () => new THREE.WebGLRenderTarget(4, 4, { ...hdr, depthBuffer: false });
     this.scene = new THREE.WebGLRenderTarget(4, 4, { ...hdr, samples, depthTexture: new THREE.DepthTexture(4, 4, THREE.FloatType) }); this.hazed = t(); for (let i = 0; i < 4; i++) this.mips.push(t());
     const mat = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>, extra: THREE.ShaderMaterialParameters = {}) => new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
-    this.haze = mat(`varying vec2 uv0; uniform sampler2D tC; uniform highp sampler2D tD; uniform vec4 rect; uniform mat4 inv; uniform vec3 eye, sun; uniform float night, time, clear, storm; uniform vec4 lampPos[2], lampDir[2];
+    this.haze = mat(`varying vec2 uv0; uniform sampler2D tC; uniform highp sampler2D tD; uniform vec4 rect; uniform mat4 inv; uniform vec3 eye, sun; uniform float night, time, clear, storm; uniform bool indoor; uniform vec4 lampPos[2], lampDir[2];
       float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); } float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       float fbm(vec2 p){ return n2(p)*.5+n2(p*2.1+3.)*.27+n2(p*4.3+9.)*.15+n2(p*8.7)*.08; }
       float fbm3(vec2 p){ return n2(p)*.55+n2(p*2.1+3.)*.30+n2(p*4.3+9.)*.15; }
@@ -39,7 +39,7 @@ export class Post {
         float a = (1.-exp(-pow(l*gust/52.,1.5)))*storm, lit = smoothstep(1.3,3.,max(c.r,max(c.g,c.b))); c = mix(c,grey*(.88+.2*gust),a*(1.-lit*exp(-l/300.)));
         if(lampPos[0].w<=0. && lampPos[1].w<=0.) return c;
         float far = min(l,45.), j = fract(52.9829189*fract(dot(gl_FragCoord.xy+time*17.,vec2(.06711056,.00583715)))); vec3 glow = vec3(0.); for(int i=0;i<2;i++){ if(lampPos[i].w<=0.) continue; for(int k=0;k<5;k++){ vec3 p = eye+d*far*(float(k)+j)/5.-lampPos[i].xyz; float m = length(p); glow += smoothstep(.86,.985,dot(p/max(m,.01),lampDir[i].xyz))/(1.+m*.16+m*m*.012); } } return c+glow*vec3(1.,.88,.66)*far*.012*storm*(.7+.5*gust); }
-      void main(){ vec3 c = texture2D(tC,uv0).rgb; float z = texture2D(tD,uv0).r; vec2 q = (uv0-rect.xy)/rect.zw*2.-1.;
+      void main(){ vec3 c = texture2D(tC,uv0).rgb; if(indoor){ gl_FragColor=vec4(c,1.); return; } float z = texture2D(tD,uv0).r; vec2 q = (uv0-rect.xy)/rect.zw*2.-1.;
         if(z>=1.){ vec4 f = inv*vec4(q,1.,1.); vec3 d = normalize(f.xyz/f.w-eye); c += sky(d); if(storm>0.) c = blizzard(min(c,mix(vec3(40.),vec3(1.2),storm)),d,9000.);
           float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
           c *= 1.+grain*vec3(1./64.,1./64.,1./32.);
@@ -48,7 +48,7 @@ export class Post {
         if(l>60.){ float y1 = wp.y, s = max(dot(d,sun),0.); float thick = mix(.9,.25,clamp((max(eye.y,y1))/500.,0.,1.)); float a = (1.-exp(-(l-60.)*.00022*thick))*.96;
           vec3 fog = mix(vec3(.46,.52,.76),vec3(1.0,.58,.34),pow(s,3.)*.85); fog = mix(fog,mix(vec3(.52,.68,.95),vec3(1.,.95,.86),pow(s,4.)*.6),clear); fog = mix(fog,vec3(.035,.055,.115)+vec3(.05,.06,.09)*pow(s,4.),night); c = mix(c,fog,a); }
         if(storm>0.) c = blizzard(c,d,l); gl_FragColor = vec4(c,1.); }`,
-      { tC: { value: null }, tD: { value: null }, rect: { value: new THREE.Vector4() }, inv: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN }, night: { value: 0 }, clear: shared.clear, storm: shared.storm, lampPos: { value: lamps.pos }, lampDir: { value: lamps.dir }, time: { value: 0 } });
+      { tC: { value: null }, tD: { value: null }, rect: { value: new THREE.Vector4() }, inv: { value: new THREE.Matrix4() }, eye: { value: new THREE.Vector3() }, sun: { value: SUN }, night: { value: 0 }, clear: shared.clear, storm: shared.storm, indoor: { value: false }, lampPos: { value: lamps.pos }, lampDir: { value: lamps.dir }, time: { value: 0 } });
     this.down = mat(`varying vec2 uv0; uniform sampler2D tC; uniform vec2 px; uniform float cut; void main(){ vec3 s = vec3(0.); for(int i=0;i<4;i++){ vec2 o = vec2(i%2,i/2)*2.-1.; vec3 c = min(texture2D(tC,uv0+o*px).rgb,vec3(18.)); if(cut>0.){ float b = max(c.r,max(c.g,c.b)); c *= smoothstep(cut,cut*2.2,b); } s += c; } gl_FragColor = vec4(s*.25,1.); }`, { tC: { value: null }, px: { value: new THREE.Vector2() }, cut: { value: 0 } });
     this.up = mat(`varying vec2 uv0; uniform sampler2D tC; uniform vec2 px; void main(){ vec3 s = texture2D(tC,uv0).rgb*4.; for(int i=0;i<4;i++){ vec2 o = vec2(i%2,i/2)*2.-1.; s += texture2D(tC,uv0+o*px).rgb*2.; } gl_FragColor = vec4(s/12.*.85,1.); }`, { tC: { value: null }, px: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending });
     this.grade = mat(`varying vec2 uv0; uniform sampler2D tC, tB; uniform vec4 rect; uniform vec2 px; uniform float rush, heat, flash, sonic, time, night, aspect; uniform vec2 splash;
@@ -85,7 +85,14 @@ export class Post {
   finish(views: ViewFx[], night: number, time: number) {
     const { r } = this, W = this.scene.width, H = this.scene.height, auto = r.autoClear, multi = views.length > 1; r.autoClear = false; const h = this.haze.uniforms; h.tC.value = this.scene.texture; h.tD.value = this.scene.depthTexture; h.night.value = night; h.time.value = time;
     const portion = (t: THREE.WebGLRenderTarget | null, v: ViewFx, f: () => void) => { const [x, y, w, k] = v.rect; if (multi) { if (t) { t.scissorTest = true; t.scissor.set(x * W, y * H, w * W, k * H); } else { const d = r.getPixelRatio(); r.setScissorTest(true); r.setScissor((x * W) / d, (y * H) / d, (w * W) / d, (k * H) / d); } } f(); if (multi) { if (t) t.scissorTest = false; else r.setScissorTest(false); } };
-    for (const v of views) { v.air.add(v.wake); h.rect.value.set(...v.rect); h.inv.value.multiplyMatrices(v.cam.matrixWorld, v.cam.projectionMatrixInverse); h.eye.value.setFromMatrixPosition(v.cam.matrixWorld); portion(this.hazed, v, () => { this.draw(this.haze, this.hazed); const [x, y, w, k] = v.rect, p = this.hazed.viewport; p.set(x * W, y * H, w * W, k * H); r.setRenderTarget(this.hazed); r.render(v.air, v.cam); p.set(0, 0, W, H); }); }
+    for (const v of views) {
+      h.indoor.value = !!v.indoor;
+      h.rect.value.set(...v.rect);
+      if (v.indoor) {
+        portion(this.hazed, v, () => this.draw(this.haze, this.hazed));
+        continue;
+      }
+      v.air.add(v.wake); h.inv.value.multiplyMatrices(v.cam.matrixWorld, v.cam.projectionMatrixInverse); h.eye.value.setFromMatrixPosition(v.cam.matrixWorld); portion(this.hazed, v, () => { this.draw(this.haze, this.hazed); const [x, y, w, k] = v.rect, p = this.hazed.viewport; p.set(x * W, y * H, w * W, k * H); r.setRenderTarget(this.hazed); r.render(v.air, v.cam); p.set(0, 0, W, H); }); }
     let src: THREE.WebGLRenderTarget = this.hazed; this.mips.forEach((m, i) => { const u = this.down.uniforms; u.tC.value = src.texture; u.px.value.set((i ? 0.5 : 1) / src.width, (i ? 0.5 : 1) / src.height); u.cut.value = i ? 0 : 1.05; this.draw(this.down, m); src = m; });
     for (let i = this.mips.length - 1; i > 0; i--) { const u = this.up.uniforms; u.tC.value = this.mips[i].texture; u.px.value.set(1 / this.mips[i].width, 1 / this.mips[i].height); this.draw(this.up, this.mips[i - 1]); }
     const g = this.grade.uniforms; g.tC.value = this.hazed.texture; g.tB.value = this.mips[0].texture; g.px.value.set(1 / W, 1 / H); g.time.value = time;

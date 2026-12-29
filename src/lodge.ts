@@ -8,7 +8,9 @@ import { LORETTA } from "./rider";
 import type { Circle } from "./sim";
 import { height, type World } from "./world";
 
-const CENTER = { x: 3485, z: -1898 }, HALF_WIDTH = 18, HALF_DEPTH = 8, FLOOR = 0.3;
+export const CENTER = { x: 3485, z: -1898 }, FLOOR = 0.3;
+const HALF_WIDTH = 18, HALF_DEPTH = 8;
+export const TABLES = [[7.6, 1], [12.2, 1], [7.6, 5.2], [12.2, 5.2]] as const, CHAIR_OUT = 1.2, ROCKER = { x: 16.4, z: 2.7, turn: -2.4 };
 const HALF_DOOR = 3, LINTEL = 5.4, DIVIDER_X = -4, CEILING = 5.8;
 const BARN = { x: 3509, z: -1831 }, PEN = { x: 3546, z: -1831, r: 7.5 }, FIELD = { x0: 3502.5, x1: 3557, z0: -1842, z1: -1818 };
 const GATE = { x: 3527, half: 2.5 };
@@ -18,7 +20,7 @@ const HONEY = [0xd9a45f, 0xcf9650, 0xe0b06c, 0xd49d58], PLANK = [0xa8713f, 0x9c6
 const pick = (a: readonly number[], i: number) => a[i % a.length];
 
 const FIRE = { x: 17, y: 1.2, z: -1 };
-const firelitPine = () => outdoor(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: true }), 0, { name: "lodge", attribute: "", vertex: "vHook = position;", color: /* glsl */ `
+export const firelitPine = () => outdoor(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: true }), 0, { name: "lodge", attribute: "", vertex: "vHook = position;", color: /* glsl */ `
   { float fire = exp(-length(vHook-vec3(${FIRE.x.toFixed(1)},${FIRE.y.toFixed(1)},${FIRE.z.toFixed(1)}))/3.6)*(1.+.12*sin(clock*9.)+.08*sin(clock*23.));
     float face = .3+.1*geoN.y+.06*geoN.x+.04*geoN.z;
     totalEmissiveRadiance += diffuseColor.rgb*(vec3(1.,.84,.62)*face+vec3(1.,.5,.18)*fire*.7); }` });
@@ -86,7 +88,7 @@ function rocker(b: Build) {
   for (const s of [-1, 1]) b.bar([s * 0.38, 0.12, -0.62], [s * 0.38, 0.04, 0], 0.09, 0.09, DARK).bar([s * 0.38, 0.04, 0], [s * 0.38, 0.12, 0.62], 0.09, 0.09, DARK).box(s * 0.38, 0.08, 0.34, 0.09, 0.86, 0.09, OAK).bar([s * 0.38, 0.08, -0.32], [s * 0.38, 1.6, -0.56], 0.09, 0.09, OAK).box(s * 0.4, 0.9, 0.02, 0.13, 0.07, 0.92, OAK);
   b.box(0, 0.52, 0.02, 0.8, 0.08, 0.8, HONEY[0]); for (let i = -2; i <= 2; i++) b.bar([i * 0.15, 0.6, -0.4], [i * 0.15, 1.52, -0.55], 0.09, 0.04, HONEY[1]); b.bar([-0.42, 1.55, -0.56], [0.42, 1.55, -0.56], 0.09, 0.16, OAK);
 }
-function chair(b: Build) {
+export function chair(b: Build) {
   for (const x of [-0.24, 0.24]) for (const z of [-0.24, 0.24]) b.box(x, 0, z, 0.07, 0.5, 0.07, DARK); b.box(0, 0.5, 0, 0.6, 0.08, 0.6, OAK).box(0, 1.16, -0.27, 0.62, 0.13, 0.08, OAK); for (let i = -2; i <= 2; i++) b.box(i * 0.12, 0.58, -0.27, 0.05, 0.6, 0.05, i % 2 ? HONEY[1] : OAK);
 }
 
@@ -126,17 +128,17 @@ function inside(b: Build, glow: Build, solid: (x: number, z: number, r: number) 
     .at(8.7, Y + 1.23, -4.6).box(0, 0, 0, 0.8, 0.05, 0.5, STEEL); for (const x of [-0.25, 0, 0.25]) b.round(x, 0.05, 0, 0.11, 0.11, 0.07, 8, 0xc98a45).round(x, 0.12, 0, 0.12, 0.12, 0.05, 8, 0x5a2d18).round(x, 0.17, 0, 0.11, 0.06, 0.09, 8, 0xd9a765); b.at(5.6, Y + 1.23, -4.4); for (const x of [-0.3, 0, 0.3]) b.round(x, 0, 0, 0.09, 0.11, 0.2, 8, x ? WHITE : RED); b.at();
   b.box(3.2, Y, -7.1, 2.6, 1.1, 0.95, STEEL).box(3.2, Y + 1.1, -7.1, 2.6, 0.06, 0.95, IRON).box(3.2, Y + 2.5, -7.1, 2.8, 0.6, 1, STEEL).box(3.2, Y + 3.1, -7.2, 1, 2.4, 0.7, STEEL).box(3.2, Y + 0.25, -6.6, 1.4, 0.55, 0.05, IRON); for (const x of [2.5, 3.2, 3.9]) b.round(x, Y + 1.16, -7, 0.27, 0.27, x > 3.5 ? 0.4 : 0.1, 12, x > 3.5 ? RED : IRON);
   b.box(7.1, Y, -7.25, 4.6, 1, 0.65, OAK); for (let y = 0; y < 3; y++) { b.box(7.1, Y + 1 + y * 0.66, -7.3, 4.6, 0.09, 0.5, OAK); for (let i = 0; i < 15; i++) if (y === 1) b.round(5.1 + i * 0.29, Y + 1.09 + y * 0.66, -7.2, 0.1, 0.11, 0.24, 8, pick([WHITE, RED, 0x2a55c8], i)); else b.round(5.1 + i * 0.29, Y + 1.09 + y * 0.66, -7.2, 0.08, 0.08, 0.3, 7, pick([0x2c7a3f, 0xb9783f, 0x8a2a2a, 0xe0bd66], i + y)).round(5.1 + i * 0.29, Y + 1.39 + y * 0.66, -7.2, 0.035, 0.035, 0.16, 6, pick(GOODS, i)); }
-  for (const [n, x, z] of [[0, 7.6, 1], [1, 12.2, 1], [2, 7.6, 5.2], [3, 12.2, 5.2]]) {
+  for (const [n, [x, z]] of TABLES.entries()) {
     b.at(x, Y, z).round(0, 0, 0, 0.5, 0.34, 0.1, 12, DARK).round(0, 0.1, 0, 0.13, 0.13, 0.72, 8, DARK).round(0, 0.82, 0, 0.92, 0.92, 0.1, 18, pick(HONEY, n)).round(0, 0.92, 0, 0.09, 0.09, 0.2, 8, RED);
     for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785, px = Math.cos(a) * 0.6, pz = Math.sin(a) * 0.6; if ((i + n) % 3) b.round(px, 0.92, pz, 0.23, 0.23, 0.03, 12, WHITE).round(px, 0.95, pz, 0.13, 0.11, 0.09, 8, pick([0xd9a765, 0xc4583a, 0x7aa84a], i + n)); else b.round(px, 0.92, pz, 0.09, 0.1, 0.2, 8, WHITE).round(px, 1.1, pz, 0.075, 0.075, 0.03, 8, 0x5a2d18); }
-    for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; b.at(x + Math.sin(a) * 1.2, Y, z + Math.cos(a) * 1.2, a + Math.PI); chair(b); } b.at(); solid(x, z, 1.45);
+    for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; b.at(x + Math.sin(a) * CHAIR_OUT, Y, z + Math.cos(a) * CHAIR_OUT, a + Math.PI); chair(b); } b.at(); solid(x, z, 1.45);
   }
   const hx = X, hz = FIRE.z, bow = (r: number, y: number, h: number, color: number) => { const n = 12, pts: [number, number, number][] = []; for (const t of [y, y + h]) for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI; pts.push([hx - Math.sin(a) * r, t, hz - Math.cos(a) * r]); } const all = Array.from({ length: n + 1 }, (_, i) => i); b.put(pts, [[...all].reverse(), all.map(i => n + 1 + i), ...all.slice(1).map(i => [i, n + 1 + i, n + i, i - 1])], color); }; bow(2.5, Y, 0.2, STONE[1]); bow(1.7, 1.95, CEILING - 1.95, 0x55524e); b.box(hx - 0.05, Y + 0.2, hz, 0.2, 1.7, 2.2, 0x14100e); for (const s of [-1, 1]) b.box(hx - 0.55, Y + 0.2, hz + s * 1.35, 1.1, 1.5, 0.7, 0x55524e);
   for (let k = 0; k < 12; k++) { const r = 1.98 - k * 0.028; for (let i = 0; i < 9; i++) { const a = (-80 + i * 20 + (k % 2 ? 7 : 0)) * Math.PI / 180; if (k < 4 && Math.abs(Math.sin(a) * r) < 1) continue; b.at(hx - Math.cos(a) * r, Y + 0.2 + k * 0.44, hz + Math.sin(a) * r, -Math.PI / 2 - a).box(0, 0.02, 0, 0.58, 0.4, 0.36, pick(STONE, i * 2 + k * 3)).box(0, 0.09, 0.1, 0.46, 0.26, 0.3, pick(STONE, i * 2 + k * 3)); } } b.at();
   bow(2.45, 2.3, 0.2, OAK); for (const [i, a] of [-0.9, -0.45, 0.45, 0.9].entries()) b.round(hx - Math.cos(a) * 2.15, 2.5, hz + Math.sin(a) * 2.15, 0.09, 0.09, 0.24 + (i % 2) * 0.14, 8, i % 2 ? RED : WHITE); b.box(hx - 2.12, 2.5, hz, 0.3, 0.5, 0.5, DARK).box(hx - 2.28, 2.58, hz, 0.04, 0.32, 0.32, WHITE);
   for (const s of [-1, 1]) b.bar([hx - 0.75, Y + 0.32, hz + s * 0.65], [hx - 0.95, Y + 0.36, hz - s * 0.6], 0.24, 0.24, DARK); b.bar([hx - 0.75, Y + 0.55, hz - 0.45], [hx - 0.95, Y + 0.55, hz + 0.45], 0.2, 0.2, 0x5e3921); for (const [z, r] of [[-1.7, 0.8], [0, 1.35], [1.7, 0.8]]) solid(hx - (z ? 0.7 : 1.2), hz + z, r);
   b.box(13.7, Y, hz, 2.6, 0.03, 2.9, 0x7d2430).box(13.7, Y + 0.01, hz, 2.2, 0.04, 2.5, CREAM).box(13.7, Y + 0.02, hz, 1.9, 0.05, 2.2, 0x23506b); for (const z of [-0.6, 0, 0.6]) b.at(13.7, Y + 0.04, hz + z, Math.PI / 4).box(0, 0, 0, 0.42, 0.05, 0.42, z ? RED : 0xf2b632).at();
-  b.at(16.4, Y, 2.7, -2.4); rocker(b); b.at(); solid(16.4, 2.7, 0.75); for (let i = 0; i < 3; i++) for (let k = 0; k < 4 - i; k++) b.at(16.9, Y + i * 0.26, 4.3 + k * 0.3 + i * 0.15).box(0, 0, 0, 0.9, 0.25, 0.26, pick([OAK, 0x8a5a34], i + k)); b.at(); solid(16.9, 4.75, 0.7);
+  b.at(ROCKER.x, Y, ROCKER.z, ROCKER.turn); rocker(b); b.at(); solid(ROCKER.x, ROCKER.z, 0.75); for (let i = 0; i < 3; i++) for (let k = 0; k < 4 - i; k++) b.at(16.9, Y + i * 0.26, 4.3 + k * 0.3 + i * 0.15).box(0, 0, 0, 0.9, 0.25, 0.26, pick([OAK, 0x8a5a34], i + k)); b.at(); solid(16.9, 4.75, 0.7);
   b.box(15.1, Y, -6, 5, 0.4, 3.2, DARK); for (let i = 0; i < 6; i++) b.box(12.99 + i * 0.84, Y + 0.4, -6, 0.82, 0.06, 3.24, pick(PLANK, i * 3)); for (let i = 0; i < 12; i++) b.box(12.8 + i * 0.42, Y + 0.46, -7.06, 0.4, 3.5, i % 2 ? 0.2 : 0.3, i % 2 ? 0x8f1d26 : 0xa8262f); for (const x of [13, 14.3, 15.6, 16.9]) { solid(x, -5.2, 0.85); solid(x, -6.6, 0.85); }
   const S = Y + 0.46; b.round(14, S, -5.1, 0.26, 0.2, 0.05, 10, IRON).box(14, S, -5.1, 0.05, 1.45, 0.05, STEEL).bar([14, S + 1.4, -5.1], [14.1, S + 1.55, -4.85], 0.05, 0.05, STEEL).box(14.1, S + 1.5, -4.8, 0.13, 0.13, 0.2, IRON).round(14, S, -5.9, 0.28, 0.28, 0.08, 10, OAK).box(14, S, -5.9, 0.1, 0.66, 0.1, OAK).round(14, S + 0.66, -5.9, 0.3, 0.3, 0.1, 12, OAK);
   b.at(13.05, S + 0.05, -6.5, 0.3).box(0, 0, 0, 0.62, 0.5, 0.18, 0xc98a45).box(0, 0.5, 0, 0.48, 0.4, 0.18, 0xc98a45).box(0, 0.36, 0.1, 0.2, 0.2, 0.02, IRON).box(0, 0.8, 0.02, 0.1, 0.85, 0.1, DARK).box(0, 1.65, 0.02, 0.18, 0.24, 0.08, DARK).at();

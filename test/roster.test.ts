@@ -23,7 +23,7 @@ test("every ride on Realistic has the same number of each bird, four eagles over
     birds.reset(seed); const why = `${route} ${seed}`, eagles = birds.all.filter(b => id(b) === "eagle"), nests = birds.all.filter(b => id(b) === "nest"); expect(tally(birds.all.map(id)), why).toEqual(want); expect(birds.all.length).toBe(140);
     expect(closest(eagles.map(home)), why).toBeGreaterThan(1000); for (const e of eagles) { expect(apart(home(e), bob) - (e.round?.r ?? 0), why).toBeGreaterThan(800); expect(lake(w, home(e).x, home(e).z, 60), why).toBe(true); }
     expect(closest(nests), why).toBeGreaterThan(1000); for (const n of nests) { expect(apart(n, bob), why).toBeGreaterThan(800); expect(lake(w, n.x, n.z, 320), why).toBe(true); expect(w.trees.size[n.tree], why).toBeGreaterThan(1.3); expect(Math.min(...w.houses.map(h => apart(h, n))), why).toBeGreaterThan(300); }
-    const sit = birds.all.filter(b => b.tree >= 0); expect(new Set(sit.map(b => b.tree)).size, why).toBe(sit.length); for (const b of sit) { expect(!!w.trees.kind[b.tree], why).toBe(id(b) === "magpie"); expect(w.trees.size[b.tree], why).toBeGreaterThan(0); } for (const b of birds.all) expect(edge(w, home(b).x, home(b).z).past, why).toBeLessThan(-29);
+    const sit = birds.all.filter(b => b.tree >= 0); expect(new Set(sit.map(b => b.tree)).size, why).toBe(sit.length); for (const b of sit) { expect(!!w.trees.kind[b.tree], why).toBe(id(b) === "magpie"); expect(b.y - height(w, b.x, b.z), why).toBeGreaterThan(4.5); } for (const b of birds.all) expect(edge(w, home(b).x, home(b).z).past, why).toBeLessThan(-29);
   }
   const { birds } = valleys[0]; for (let i = -11; i < 26; i++) for (let j = -29; j < 40; j++) expect(birds.district(i, j).length).toBe(0); expect(DISTRICT).toBe(256);
 });
@@ -50,6 +50,10 @@ test("a bird leaves a felled tree, hides when no other stands, and comes back wh
   t.gone[was] = 14; look(); expect(b.tree).not.toBe(was); expect(birds.close).toContain(b); const now = b.tree; t.gone.fill(14); look(); expect(b.away).toBe(true); expect(birds.close.length).toBe(birds.all.filter(o => o.round && apart(o, eyes[0]) < 520).length);
   expect(birds.missing(0, b.x, b.z)?.round).toBeDefined(); expect(birds.mark(0, b)).toBe(false); expect(birds.near(0, b.x, b.y, b.z + 5, 0)).toBeNull();
   t.now = 15; look(); expect(b.tree).toBe(now); expect(b.away).toBe(false); expect(birds.close).toContain(b); t.now = 0; t.gone.fill(0);
+  for (const { route, w, birds } of valleys) for (const seed of [1, 2]) {
+    birds.reset(seed); const { gone } = w.trees, sit = birds.all.filter(b => b.tree >= 0), down = sit.map(b => b.tree); for (const i of down) gone[i] = 14; birds.update(1 / 60, 1, [eye(w, 0, 0)]); const moved = sit.filter(b => !b.away); expect(moved.length, route).toBeGreaterThan(100);
+    for (const b of moved) { expect(down, route).not.toContain(b.tree); expect(b.y - height(w, b.x, b.z), `${route} ${seed} ${id(b)}`).toBeGreaterThan(4.5); } for (const i of down) gone[i] = 0;
+  }
 });
 test("the whole roster shares one quiet spell after a call", () => {
   const { w, birds } = valleys[0], dice = Math.random; birds.reset(7); try { Math.random = () => 0; const heard: number[] = []; for (let k = 0; k < 1200; k++) { const b = birds.all[k % birds.all.length]; birds.update(1 / 30, k / 30, [{ x: b.x, y: b.y, z: b.z }]); if (birds.calls.length) heard.push(k / 30); } expect(heard.length).toBeGreaterThan(1); heard.slice(1).forEach((s, i) => expect(s - heard[i]).toBeGreaterThan(11.9)); } finally { Math.random = dice; } expect(w.level.id).toBe("real");
@@ -82,4 +86,17 @@ test("a breed keeps its four bands when one meadow is all there is, and no meado
 });
 test("the same seed gives the same valley, and another seed another", () => {
   const { birds, herds } = valleys[0], say = (seed: number) => { birds.reset(seed); herds.reset(seed); return [...birds.all.map(b => `${b.kind} ${home(b).x} ${home(b).z}`), ...herds.all.map(h => `${h.kind} ${h.x} ${h.z}`)]; }, one = say(7), two = say(8); expect(say(7)).toEqual(one); expect(two.filter(s => one.includes(s)).length).toBeLessThan(20);
+});
+
+test("thin woods 300 metres from the cabin still hold a flock of magpies in the aspens and chickadees in the evergreens", () => {
+  const { w } = valleys[0];
+  const grove = (x: number, z: number, kind: number) => Array.from({ length: 9 }, (_, i) => ({ x: x + (i % 3) * 8, z: z + Math.floor(i / 3) * 8, kind })), wood = [...grove(-300, 0, 1), ...grove(0, 300, 0)], n = wood.length, grid = new Map<number, number[]>();
+  wood.forEach((p, i) => { const k = key(p.x, p.z); grid.set(k, [...(grid.get(k) ?? []), i]); });
+  const thin: World = { ...w, grid, trees: { n, x: Float32Array.from(wood, p => p.x), z: Float32Array.from(wood, p => p.z), y: Float32Array.from(wood, p => height(w, p.x, p.z)), size: new Float32Array(n).fill(1), kind: Uint8Array.from(wood, p => p.kind), gone: new Float32Array(n), now: 0 } };
+  const seen = new Set<string>();
+  for (let seed = 1; seed <= 40; seed++) {
+    const { perches } = flocks(thin, rng(seed)), count = (id: string) => perches.filter(p => p.id === id).length; seen.add(`${count("magpie")} ${count("chickadee")}`);
+    expect(new Set(perches.map(p => p.tree)).size).toBe(perches.length); for (const p of perches) expect(p.id).toBe(wood[p.tree].kind ? "magpie" : "chickadee");
+  }
+  expect([...seen].sort()).toEqual(["0 4", "3 0", "3 4"]);
 });

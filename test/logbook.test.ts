@@ -78,6 +78,16 @@ test("upgrading a rod unlocks catches and spends only that rider's balance", () 
   expect(b.packs[0].balance).toBe(1550);
   expect([0, 1, 2].map(rod => new Fishing(rod, () => .99).species)).toEqual([1, 2, 3]);
 });
+test("the rifle and the vehicle weapons are saved apart, for one rider at a time", () => {
+  const b = new Logbook({ packs: [{ balance: 40, light: true, cocoa: true }, { rod: 1 }] }), old = structuredClone(b.packs), reload = () => new Logbook(JSON.parse(JSON.stringify(b))).packs;
+  expect(old).toEqual([{ balance: 40, rod: 0, light: true, cocoa: true }, { balance: 0, rod: 1, light: false }]);
+  b.packs[0].rifle = true; expect(reload()).toEqual([{ ...old[0], rifle: true }, old[1]]);
+  b.packs[1].mounts = true; expect(reload()).toEqual([{ ...old[0], rifle: true }, { ...old[1], mounts: true }]);
+});
+test("only a real true in the save gives a rider the rifle or the vehicle weapons", () => {
+  for (const fake of [false, 1, "true", null, {}, [true]]) expect(new Logbook({ packs: [{ rifle: fake, mounts: fake }, { rifle: fake, mounts: true }] }).packs).toEqual([{ balance: 0, rod: 0, light: false }, { balance: 0, rod: 0, light: false, mounts: true }]);
+  expect(new Logbook({ rifle: true, mounts: true, packs: [{ rifleOut: true, mountsOn: true }] }).packs[0]).toEqual({ balance: 0, rod: 0, light: false });
+});
 test("top times and scores survive reload, separate routes and exclude unfinished times", () => {
   const b = new Logbook(null);
   for (let i = 1; i <= 25; i++) b.record({track:"quay",route:"1 lap", name:"R"+i, points:i*100,time:60+i});

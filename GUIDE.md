@@ -36,8 +36,12 @@ These three snowmobile courses have separate records for each speed and lap coun
 
 **Whole Valley Realistic** (`#real`) follows snow-covered roads past Clark, the state park visitor center, the marina and Hahns Peak Village. Races start at Bob and Dody’s. The **Park circuit** returns to the cabin after 33.9 km. **SLO by road** covers 9.8 km and **SLO single-track** covers 6.5 km, with narrow grooves along the lakeshore. Each route is a single race with its own records. The full map has zoom, drag and shortcuts to major places.
 
-- **Free ride start.** Select **Whole Valley Realistic**, then choose **Cabin**, [**Sand Mountain**](https://cabin-racer.vercel.app/?enter=ride&start=sand#real) or [**SLO Outpost**](https://cabin-racer.vercel.app/?enter=ride&start=slo#real) and press **Free ride**. All three starts share one continuous valley. On the map, choose **Guide to** for a bearing to any start or the **Tree fork**. Pick the same place again to clear the marker.
+- **Free ride start.** Select **Whole Valley Realistic**, then choose **Cabin**, [**Sand Mountain**](https://cabin-racer.vercel.app/?enter=ride&start=sand#real) or [**SLO Outpost**](https://cabin-racer.vercel.app/?enter=ride&start=slo#real) and press **Free ride**. At **Cabin**, you start on the snow in front of the porch. Accelerate to ride past the stairs, or get off to walk inside. All three starts share one continuous valley. On the map, choose **Guide to** for a bearing to any start or the **Tree fork**. Pick the same place again to clear the marker.
+- **Place a pin.** In Free Ride, open the map, choose **Place pin** and tap a spot. With a controller, press Triangle, move the ring with the right stick and press Triangle again. On a keyboard, Tab to the button, press Enter, move with the arrows and press Enter. The pink sign shows distance and direction on foot, on your sled and in flight. Choose **Move pin** or **Remove pin** to change it. Each rider has a separate pin for this ride.
+- **Bob’s cabin.** Take the stairs, step through the front door and turn right to the rifle rack. Press Use to pack your rifle. Outside, open **Map → Inventory → Rifle → Take out**. Choose **Pack away** when you want binoculars. Fire with R2, aim with the right stick and hold L2 for the scope. On the keyboard, fire with V or O and scope with Q or comma. Aim with Y B T U or I K J L. On a phone, tap Scope, aim with your left thumb and tap Fire.
+- **Bob’s garage.** Drive through the west door below the cabin and follow the yellow lines to either parking stall. Back out the way you came in. On foot, press Use at the lit weapons case on the workbench. Outside, R1 fires the guns and L1 launches a missile on your own sled or in flight. On the keyboard use V and G or O and P. On a phone tap Guns or Missile. Use **Map → Inventory → Vehicle weapons** to switch them off or on. Each rider keeps both unlocks. At the start of a new ride the rifle is packed and the vehicle weapons are off.
 - **Sand Mountain.** From the cabin, take the Quay to County Road 62 and follow the signs for Forest Road 42. Look for the three blue tree markers at the Floyd Creek fork. Refuel at Mill Creek, then climb the ridge or take the shorter route through Aspen Bowl. The separate Sand Mountain race track still has its own course.
+- **Read the trail map.** Choose **Sand Mountain** on the map to see both summits and the full Forest Road 480 loop. Follow 480.1A to Trail 1175 or 480.1B to Moss Quarry. Brown lines are forest roads. Red dashes show paths, blue bands show winter routes and grey dots show restricted tracks. Tap or point at a line or its printed number to highlight the trail and see its name. With a controller, zoom in and pan with the right stick to centre the line. The teal climbs are game routes.
 - **Steamboat Lake Outpost.** Get off your sled and walk through the front doors. Turn left for hot chocolate and fishing rods, right for the restaurant. A burger costs 50 points and gives you a minute of faster running. A steak costs 100 points and lasts two minutes. Visit the horses by the barn across the yard.
 - **Kitty’s grooming jobs.** In Realistic Free Ride, walk to the yellow board near the cabin and press Use. Choose Cabin meadow, Marina turnaround or Dam ridge. Lower the blade with Square and the tiller with Circle, then drive through the drifts. The tiller also packs loose snow off the trail. Follow the coverage display and stop to sign off. The first completion pays each rider 750, 1,000 or 1,250 points respectively. Return to beat your time.
 - **Trail lights.** If a line of lights appears in Free Ride, follow it before it fades. Reach the target to refill your boost.
@@ -56,7 +60,7 @@ Selecting a map swaps its photograph and route preview. The game builds the terr
 - **Kitty the groomer** drives the lap on the right-hand edge and leaves fresh corduroy. She is modelled on the first groomer of the Steamboat Lake Snow Club, a red PistenBully of that name. She stops for people and sounds her horn when you come up behind her. She waits before the avalanche path. In free ride, look for the red dot. Walk up, use the action button to ask the driver to step down, then press it again to climb in. Steer with the usual controls, turn in place or hold brake to reverse. Lower the blade to push snow and the rear tiller to leave corduroy. Raise both for travel. Stop before getting out. The next rider can take over there.
 - **Animals.** Yellow signs warn you before a crossing. A moose stops on the trail when you come close, and a bear stands up and roars. Hitting either one above about 75 mph wrecks the sled, never the animal. Slower than that you bounce off. Antelope run beside you. Skiers burst into bricks and put themselves back together.
 - **Wrestling.** In Free Ride, walk up to an adult bear or moose. You have five seconds to tap Use 16 times for a moose or eight for a bear. The first press counts. Release between taps. Use Triangle, E, period or the yellow button on a phone. Win and you ride the animal. Press Use to hop off or get back on. Lose and the Park Rangers bring you and your sled back to Bob’s cabin. A rescue costs 150 points.
-- **Legends.** Watch for a white Yeti leaping through the snow or a brown Bigfoot looking back as it runs away. They can cross your path during a ground race or Free Ride. Nearby riders get a heads-up. Look for a blue dot for the Yeti or a purple one for Bigfoot. Neither can cause a crash.
+- **Legends.** Watch for a white Yeti leaping through the snow or a brown Bigfoot looking back as it runs away. They can cross your path during a ground race or Free Ride. Nearby riders get a heads-up. Look for a blue dot for the Yeti or a purple one for Bigfoot. Neither can cause a crash. They are rare: expect the first after two to four minutes of riding and later ones every eight to fifteen. In Free Ride they stand still for about 24 seconds, long enough to get off and take a picture.
 - **Tom Collins** is also the referee. He starts the race with his flag from a box by the start line, waves the finish, and has a word about the result. When you are stuck in the snow he comes with a rope and pulls you back to the trail. Call him with R. He comes every time but has a word about your crashes, burials and tows only about one time in four.
 - **Bob and Dody Kois** watch from rocking chairs on the cabin deck, under blankets. The wider stairs run along the front from the west corner to a landing by the door. They wave when a sled goes by, and you can walk up and say hello.
 - **Free ride** anywhere in half a mile around the cabin, or across the Whole Valley. Find the baby moose (10 on each local track, 9 in Realistic and 27 in Fantasy), get off and walk, jump, put on skis, ride a horse, fish through the ice. Too far from your sled? Call Tom Collins and he brings it to you.
@@ -74,6 +78,27 @@ Selecting a map swaps its photograph and route preview. The game builds the terr
 - **Visit the cabin** to open the door, pull all 391 pieces apart, watch it being built, or walk inside.
 - **Road view.** The camera behind your sled or rainbow horse sits higher and looks down 5 to 10 degrees more steeply, so you see more road past the rider. PvP keeps its own view.
 - **One or two players.** Two players share the screen: top and bottom, side by side or staggered, and you choose who gets which picture. Choose **Split screen** on Play, then change the layout under **Settings** or while paused.
+
+## Visit the village
+
+Start **Free Ride**. Walk up to a lit door and press **Use**. On a controller, press Triangle. On a phone, tap the yellow button. Use E for Player 1 or period for Player 2 on a keyboard.
+
+Walk up to a neighbor to talk. Try a chair at the table, open the fridge for snacks, or warm up by the fire. Heat keeps your visor clear for 90 seconds. Press **Use** again to stand up. Follow the **Exit** sign to leave. At Bob’s and Steamboat Lake Outpost, walk through the doors.
+
+Watch for headlights on the roads and other snowmobiles in the woods. Every so often a ski plane crosses Steamboat Lake.
+
+## Bring dinner back to Bob’s
+
+Choose **Whole Valley Realistic** and start **Free Ride** on a snowmobile. Rifle season lasts all year in the game. The eight marked areas and the tags are fictional. Never use the game map to decide where to hunt in real life.
+
+1. Open **Map → Hunt → Get a tag**. Follow the marker to the state park visitor center. Ask Nora for an elk, black bear, or pronghorn tag. Each rider can take one animal per tag. Moose are always protected.
+2. Pick up the rifle upstairs at Bob’s. Go outside and choose **Map → Inventory → Rifle → Take out**.
+3. Pick a matching area under **Map → Hunt**. Park your sled inside the circle. Continue on foot and look near the center. The rifle sight turns into an orange diamond when you aim at an animal that matches your tag and the shot looks clear.
+4. After you tag an animal, lower the scope. Walk to the marker and choose **Field dress**. Walk back to your parked snowmobile and choose **Load onto sled**.
+5. Park your own sled within 32 metres of **Wade’s Butcher Shop** in Hahns Peak Village. Walk inside, step up to Wade and press **Use** to have him wrap your game. Check **Inventory** for eight portions of elk, six of bear, or four of pronghorn.
+6. Use the range at Bob’s or in another kitchen. Choose **Cook one** or **Cook all**. Stop early to keep the remaining raw portions. Each successful dish earns cooking experience. As you level up, fewer portions burn. Choose **Eat** to run faster.
+
+Each rider keeps their tag, harvest, and food in this browser. Reopen **Map → Hunt** to find the next stop after a break.
 
 ## Grand Prix
 
@@ -112,7 +137,7 @@ In split screen both riders build at the same time, each on their own side. With
 
 ## Controls
 
-Choose what you play with under **Settings** → **Controls** in the menu, or on the pause sheet during a ride: PS5 controller, keyboard or touchscreen. Until you choose, the game takes a controller if one is connected, touch on a phone, and the keyboard otherwise.
+Choose a PS5 controller, keyboard or touchscreen under **Settings** → **Controls** or on the pause screen. By default the game uses a connected controller, touch on a phone or the keyboard. To switch controllers in Solo, let go of the buttons and sticks on one, then use the other. In split screen, each controller stays with its own rider.
 
 On phones, play upright or sideways. Hold **Go** with your right thumb. On a sled, touch anywhere in the lower left to set the steering center. Slide a little for a gentle bend or farther for a tight turn. Return to the same spot or lift your thumb to straighten out. Tap the small map to open the full map. Ride School keeps short instructions on screen.
 
@@ -140,7 +165,7 @@ On phones, play upright or sideways. Hold **Go** with your right thumb. On a sle
 | Kitty blade up or down | Square or L1 | F | K | Blade |
 | Kitty tiller up or down | Circle or R1 | Space | Enter or / | Tiller |
 | Cast, hook and reel | Triangle | E | . | Yellow button |
-| Open or close the map | Touchpad, View or Guide if the browser exposes it. L3 too in split screen. | M | ' | Map, Close map |
+| Open or close the map | On PS5, click the center touchpad or press the PS button. If your browser reserves those buttons, press Create. On Xbox, press View. | M | ' | Map, Close map |
 | Pause | Options | Esc | Esc | Pause |
 
 In PvP these are different, and snowballs, skis and calls to Tom Collins are off. On foot the rifle fires with the throttle trigger, and you can walk, aim and use the scope at the same time:
@@ -200,8 +225,13 @@ Open **Cabin jobs** from the Logbook, visit the cabin or walk to the board on th
 | Park Rangers | Find a missing moose calf in Free Ride | 2,000 |
 | SLO mechanic | Finish Canyon Rush with clean crossings both ways on every lap | 2,500 |
 | Ice fisherman | Land a lake trout at least 26 inches long with the Deepwater rod | 3,000 |
+| Eric Young | Photograph both the Yeti and Bigfoot in Free Ride | 5,000 |
 
 For Dody, get off your sled and hold L2 to use the binoculars. Centre the bird, press Triangle to mark it and press Triangle again for a picture. On a keyboard or phone use the same **Use** control twice. The board shows the pictures from your own view. Photos stay in this browser.
+
+For Eric, stop when a legend shows up, get off and raise the binoculars. Centre it and press Use before it runs away. It counts only when the picture was saved, and the board keeps both pictures after the job is paid. You can take a new picture at any later sighting.
+
+In a build that is not hosted, `cabinRacer.summon("yeti")` or `cabinRacer.summon("bigfoot", 1)` in the console brings one out near that rider.
 
 ## Points, gear and discoveries
 
@@ -230,15 +260,20 @@ The motors follow the throttle and your speed. The runners sound different on pa
 
 In the online edition, open **Radio** from Settings or Pause. The first pair of arrows picks a station, the second a song. Choose **Game mix** to hear the score change with the ride. The commercial tracks are omitted from this repository.
 
-The packer reads effects from `assets/recordings.json` and `assets/sounds`, dialogue from `assets/voices`, and station listings from `assets/radio.json`. The empty station list hides the radio. After packing, run `node tools/check-audio.mjs` with Chrome installed. Run `bun test test/lines.test.ts` to check the dialogue against `src/lines.json`. See [recording credits](CREDITS.md) for sources and licenses.
+New neighbors have text conversations in `src/neighbors.ts`. The packer reads effects from `assets/recordings.json` and `assets/sounds`, dialogue from `assets/voices`, and station listings from `assets/radio.json`. The empty station list hides the radio. After packing, run `node tools/check-audio.mjs` with Chrome installed. Run `bun test test/lines.test.ts` to check the dialogue against `src/lines.json`. See [recording credits](CREDITS.md) for sources and licenses.
 
 ## Where the land comes from
 
+The game places the hunting circles within units 5, 14, 214, and 441. We checked them against [Colorado Parks and Wildlife unit maps](https://www.arcgis.com/home/item.html?id=168fccb0583f42f1afe57de6c9ce846d), [Forest Service land records](https://apps.fs.usda.gov/arcx/rest/services/EDW/EDW_SurfaceOwnership_01/MapServer/0), and [BLM Colorado land records](https://gis.blm.gov/coarcgis/rest/services/lands/BLM_Colorado_Surface_Management_Agency/MapServer/1). The circles show where the game puts its herds. They convey no access rights.
+
+The brick exteriors draw on photographs of [the Clark Store](https://commons.wikimedia.org/wiki/File:Clark,_Colorado.JPG), [Hahns Peak Schoolhouse](https://commons.wikimedia.org/wiki/File:Hahns_Peak_Schoolhouse.JPG), [Glen Eden Resort](https://www.glenedenresort.com/Resort), [the visitor center and marina](https://www.uncovercolorado.com/state-parks/steamboat-lake/), and [the old roadhouse](https://www.haydenoutdoors.com/land-for-sale/hahns-peak-roadhouse/). The [Hahns Peak Area Historical Society](https://hahnspeakhistoric.com/) supplied more views of the village. The rooms, residents, and butcher shop are fictional. The game includes no source photographs of these buildings.
+
 - Heights: USGS 3DEP elevation of four real places. Steamboat Lake and the state park are drawn 1.8 times taller than life, Hahns Peak 1.15 times, and Sand Mountain at its true height. The trails, ski runs, houses on the two mountain levels, tent sites and the animals are made up. The store, bath house and camper cabins in the state park stand where the real ones do. Bob's cabin is moved to each place so the race can start there.
 - Lake, roads, creek and buildings: OpenStreetMap contributors, ODbL.
-- Whole Valley Realistic uses [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) road lines and building footprints under the ODbL, USGS elevation data and local trail maps. The Quay driveway and nearby tree placements approximate map and aerial references. Buildings are stylized. Four buildings follow their main roof outlines to keep the adjacent drives clear. The lifts, runs, jumps, western summit trails, Mill Creek fuel stop and lodge interior are game additions. This map is for play only.
+- Whole Valley Realistic uses [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) road lines and building footprints under the ODbL, USGS elevation data and local trail maps. The Quay driveway and nearby tree placements approximate map and aerial references. Buildings are stylized. Four buildings follow their main roof outlines to keep the adjacent drives clear. The lifts, runs, jumps, marked summit climbs, Mill Creek fuel stop and lodge interior are game additions. This map is for play only.
+- Sand Mountain and the Realistic valley use USGS 3DEP lidar and LANDFIRE 2024 canopy height, cover and vegetation type. The game estimates individual tree positions and widths. The trail layer combines © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the ODbL, USDA Forest Service roads and trails, and Colorado Parks and Wildlife COTREX data. See the [survey sources and limits](tools/survey/README.md#sources-and-limits).
 - Whole Valley Fantasy uses the same USGS and OpenStreetMap sources over one larger area. Hahns Peak and Sand Mountain stand closer to the lake than in life. The trail to SLO and around the lake follows the [North Routt Snow Riders trail map](https://northrouttsnowriders.com/wp-content/uploads/2023/10/map.NRSRTrails.pdf) and the state park's winter brochure. Seven GPS points printed on that map lie within 50 metres of the trail in the game. The real trail does not close: the north shore is shut to snowmobiles. The game joins the ends by way of Hahns Peak and the county roads. The pumps stand by the real [Outpost](https://steamboatlakeoutpost.com/snowmobile-rentals/); Loretta is made up.
-- Tree cover: read from Esri aerial imagery. The imagery itself is not in the game.
+- Forest layouts outside Sand Mountain and Whole Valley Realistic use tree cover derived from Esri aerial imagery. The imagery itself is not in the game.
 - The cabin and both sleds: the [printed cabin kit](https://brick-trails-cabin.vercel.app/), included as game geometry in `assets/cabin.bin`. They are drawn oversized next to the land. The plank floor, rug, stove, bench and porch steps were added for the game, and the walk-in version leaves out the roof frames.
 
 ## Changing it
@@ -254,9 +289,9 @@ Run `bun tools/play.ts wickets blasts blasttow takeover kit` to check scoring, a
 
 Use `LEVEL=real bun tools/play.ts routes resort` for all three courses, a timed park descent and lift transfers. `bun tools/lobby.mjs` exercises the preview menu. `bun tools/pictures.mjs` photographs the model album. `bun tools/postcards.mjs real` refreshes the Realistic photographs and route charts from the packed game. Pack again after regenerating either set of images.
 
-For local Safari with a PlayStation controller on macOS, build the touchpad bridge once and point the local server at it. The bridge only forwards clicks to a focused game on localhost port 8791. Keyboard, touch and browsers that expose the button work without the bridge. In split screen, L3 (press the left stick) opens and closes your map without it.
+Safari on a Mac may omit touchpad clicks. To use the touchpad in local play, build the bridge below and point the local server at it. It forwards clicks only while the game on localhost port 8791 has focus. The PS button works where the browser supports it. You can also use Create.
 
-With two controllers, the game may show “To link this touchpad, hold L3 and click it once”. Linking is optional. One rider at a time holds L3 and clicks their own touchpad. Holding L3 also opens or closes that rider’s map. The link lasts until the tab loses focus or a controller connects or disconnects.
+In split screen with two controllers, Safari may ask you to link each touchpad. One rider at a time, hold the left stick down (L3) and click your own touchpad once. Only the touchpad click opens or closes your map. You can press L3 while steering without interrupting your ride. Repeat if the tab loses focus, the bridge reconnects or a controller connects or disconnects.
 
 ```sh
 mkdir -p shots
@@ -291,4 +326,4 @@ The touch buttons are in `src/touch.ts`.
 
 `src/levels.ts` holds each of the other tracks as plain data: the route, jumps, boost pads, animals, hidden baby moose and the avalanche path. `src/weather.ts` has the timing of the storms, `src/slide.ts` the shape of the avalanche and `src/groomer.ts` the snow cat. `LEVEL=park bun tools/play.ts tour animals` plays one level.
 
-`geo/` holds the scripts that made the land files and `assets/cabin.bin`. `fetch.py` and `bake.py` take `park`, `hahns` or `sand` for the other places. They need the original survey and model inputs to regenerate geometry. The packed files are included, so you can build and play without those inputs.
+`geo/` holds the scripts that made the land files and `assets/cabin.bin`. Use `fetch.py` and `bake.py` for `park` and `hahns`. To change either Sand Mountain map, [rebuild both surveys together](tools/survey/README.md). The packed files are included, so you can build and play without the original survey inputs.

@@ -2,12 +2,14 @@ import type { Fishing } from "./fishing";
 import { scoreOf } from "./audio";
 import { browserTag, saveKey } from "./session";
 import { type Choice, type Device, FIGHT, HELP, lettered, type Scheme } from "./input";
-import type { Box, Foe } from "./spots";
+import type { Box, Foe, Mark } from "./spots";
 import type { PowerKind, PowerState } from "./power";
 import { skip, SONGS, songOf, turn } from "./radio";
 import type { Level } from "./levels";
 import { levelOf, MAPS, TOWNS } from "./valley";
+import { isClimb } from "./grade";
 import { landmarks, type RealStart, roadLine, ROUTES, type Route, STARTS, STOPS } from "./real";
+import { KINDS, MAP_LABEL_UNITS, SIGN_BASE, TRAIL_KINDS, trailLabels, trails } from "./trails";
 import { isStunt } from "./stunts";
 import mountain from "./mountain.json";
 import { asHorse, cleanName, EXTRAS, faceless, FACES, FIGURES, HATS, HORSES, isObject, isPrize, LONGEST_NAME, OUTFITS, type Part, parts, percent, type Rider, type SledId, SLEDS, starter, STARTERS, STOCK_SLEDS, surprise, SWATCHES, swatches, tidy, TRAITS } from "./rider";
@@ -52,8 +54,8 @@ export const cap = (kind: Scheme, name: string, text = "") => el("kbd", { class:
 export const rich = (kind: Scheme, text: string) => text.split(/\[([^\]]+)\]/).map((t, i) => (i % 2 && kind !== "touch" ? cap(kind, t) : t));
 /** The readouts over one player's picture. */
 export class Hud {
-  readonly root: HTMLElement; private e: Record<string, HTMLElement> = {}; private old: Record<string, string> = {}; private toastAt = 0; private sign!: HTMLElement; private compass!: HTMLElement; private turned = NaN; private pit!: HTMLElement; private lens!: HTMLElement; private can!: HTMLElement; private life!: HTMLElement; private aim!: HTMLElement; private scope!: HTMLElement; private rival!: HTMLElement; private quiet = 0; private stock = {} as Record<PowerKind, HTMLElement>; private peak = { pin: 0, gold: 0 }; readonly map: HTMLCanvasElement; readonly player: 1 | 2;
-  constructor(name: string, open: () => void, player?: 1 | 2) { this.player = player ?? 1; const part = (k: string, tag = "div") => (this.e[k] = el(tag, { class: k })); this.root = el("section", { class: "hud", "aria-label": name }, part("splat"), el("div", { class: "tl" }, part("who"), part("place"), part("lap"), part("time"), part("points"), part("feat"), part("goal"), (this.life = el("div", { class: "life", hidden: true, role: "img" }, part("hp", "i")))), (this.e.angling = el("div", { class: "angling", hidden: true }, (this.e.water = el("div", { class: "water" }, part("zone"), part("targetFish"))), (this.e.catchMeter = el("div", { class: "catchMeter" }, part("fill"))), el("div", {}, part("lineTitle", "b"), part("lineInfo", "p")))), el("div", { class: "talk", role: "status" }, part("face", "i"), el("div", {}, part("speaker", "b"), part("words", "p"))), part("toast"), part("prompt"), (this.compass = el("div", { class: "bearing", hidden: true, role: "img" }, part("needle", "i"))), (this.pit = el("div", { class: "pit", hidden: true }, part("button"), part("heave", "b"), el("div", { class: "bar" }, part("dug", "i")))), (this.sign = el("div", { class: "next", hidden: true }, part("arrow", "b"), part("far"), part("gate", "small"))), (this.scope = el("div", { class: "scope", hidden: true })), (this.aim = el("div", { class: "sight", hidden: true })), (this.rival = el("div", { class: "foe", hidden: true }, el("b", {}, `P${3 - this.player}`), part("yards", "span"), part("chevron", "i"))), (this.lens = el("div", { class: "lens", hidden: true }, el("div", { class: "book" }, el("b", {}, "Birds"), part("birds", "p")), part("bird", "b"))), el("div", { class: "br" }, el("div", { class: "speed" }, part("nudge", "i"), part("mph", "b"), el("span", {}, "mph")), el("div", { class: "bar" }, part("charge", "i")), el("div", { class: "balls", role: "img", "aria-label": "Snowballs" }, part("balls-left", "i")), el("div", { class: "stock" }, ...(["pin", "smore", "gold"] as const).map(k => (this.stock[k] = el("div", { class: `chip ${k}`, hidden: true, role: "group", "aria-label": { pin: "Exploding snowballs", smore: "S'more boost", gold: "Golden helmet" }[k] }, el("i"), part(`${k}-text`, "b"), k === "smore" ? null : part(`${k}-left`, "u"))))), part("engine"), (this.can = el("div", { class: "gas", hidden: true }, part("fuel", "b"), el("div", { class: "bar" }, part("tank", "i")))), el("div", { class: "extra" }, part("cup", "b"), part("tuning", "b")))); this.e.toast.setAttribute("aria-live", "polite"); this.set("who", name);
+  readonly root: HTMLElement; private e: Record<string, HTMLElement> = {}; private old: Record<string, string> = {}; private toastAt = 0; private sign!: HTMLElement; private flag!: HTMLElement; private compass!: HTMLElement; private turned = NaN; private pit!: HTMLElement; private lens!: HTMLElement; private can!: HTMLElement; private life!: HTMLElement; private aim!: HTMLElement; private scope!: HTMLElement; private rival!: HTMLElement; private quiet = 0; private stock = {} as Record<PowerKind, HTMLElement>; private peak = { pin: 0, gold: 0 }; readonly map: HTMLCanvasElement; readonly player: 1 | 2;
+  constructor(name: string, open: () => void, player?: 1 | 2) { this.player = player ?? 1; const part = (k: string, tag = "div") => (this.e[k] = el(tag, { class: k })); this.root = el("section", { class: "hud", "aria-label": name }, part("splat"), el("div", { class: "tl" }, part("who"), part("place"), part("lap"), part("time"), part("points"), part("feat"), part("goal"), (this.life = el("div", { class: "life", hidden: true, role: "img" }, part("hp", "i")))), (this.e.angling = el("div", { class: "angling", hidden: true }, (this.e.water = el("div", { class: "water" }, part("zone"), part("targetFish"))), (this.e.catchMeter = el("div", { class: "catchMeter" }, part("fill"))), el("div", {}, part("lineTitle", "b"), part("lineInfo", "p")))), el("div", { class: "talk", role: "status" }, part("face", "i"), el("div", {}, part("speaker", "b"), part("words", "p"))), part("toast"), part("prompt"), (this.compass = el("div", { class: "bearing", hidden: true, role: "img" }, part("needle", "i"))), (this.pit = el("div", { class: "pit", hidden: true }, part("button"), part("heave", "b"), el("div", { class: "bar" }, part("dug", "i")))), (this.sign = el("div", { class: "next", hidden: true }, part("arrow", "b"), part("far"), part("gate", "small"))), (this.flag = el("div", { class: "next pin", hidden: true }, el("b", { class: "arrow" }), (this.e.pinFar = el("div", { class: "far" })), el("small", {}, "Pin"))), (this.scope = el("div", { class: "scope", hidden: true })), (this.aim = el("div", { class: "sight", hidden: true })), (this.rival = el("div", { class: "foe", hidden: true }, el("b", {}, `P${3 - this.player}`), part("yards", "span"), part("chevron", "i"))), (this.lens = el("div", { class: "lens", hidden: true }, el("div", { class: "book" }, el("b", {}, "Birds"), part("birds", "p")), part("bird", "b"))), el("div", { class: "br" }, el("div", { class: "speed" }, part("nudge", "i"), part("mph", "b"), el("span", {}, "mph")), el("div", { class: "bar" }, part("charge", "i")), el("div", { class: "balls", role: "img", "aria-label": "Snowballs" }, part("balls-left", "i")), el("div", { class: "stock" }, ...(["pin", "smore", "gold"] as const).map(k => (this.stock[k] = el("div", { class: `chip ${k}`, hidden: true, role: "group", "aria-label": { pin: "Exploding snowballs", smore: "S'more boost", gold: "Golden helmet" }[k] }, el("i"), part(`${k}-text`, "b"), k === "smore" ? null : part(`${k}-left`, "u"))))), part("engine"), (this.can = el("div", { class: "gas", hidden: true }, part("fuel", "b"), el("div", { class: "bar" }, part("tank", "i")))), el("div", { class: "extra" }, part("cup", "b"), part("tuning", "b")))); this.e.toast.setAttribute("aria-live", "polite"); this.set("who", name);
     const size = player ? 450 : 570, n = `Player ${player}`;
     this.map = el("canvas", { width: size, height: size }) as HTMLCanvasElement;
     this.root.append(el("button", { class: "map", id: player ? `map-button-${player}` : "map-button", "aria-label": player ? `Open map for ${name === n ? n : `${name}, player ${player}`}` : "Open map", click: open }, this.map, el("span", {}, player ? `P${player} map` : "Map")));
@@ -108,8 +110,17 @@ export class Hud {
     this.e.needle.style.transform = `rotate(${turn}deg)`; const off = Math.abs(turn), way = `Next checkpoint ${off <= 45 ? "ahead" : off >= 135 ? "behind" : turn < 0 ? "to the left" : "to the right"}`; if (this.old.way !== way) this.compass.setAttribute("aria-label", (this.old.way = way));
   }
   /** Where the next checkpoint stands and how far off it is, or whatever is next. Not shown within `close` metres. */
-  next(m: { x: number; y: number; side: number; far: number } | null, gate: string, close = 30) {
-    this.sign.hidden = !m || (m.far < close && !m.side); if (!m) return; this.sign.style.left = `${50 + m.x * 50}%`; this.sign.style.top = `max(${50 - m.y * 50}%, var(--clear, 0px))`; this.sign.className = `next${m.side < 0 ? " left" : m.side > 0 ? " right" : ""}`; this.set("far", m.far > 1609 ? `${(m.far / 1609).toFixed(1)} mi` : `${m.far < 25 ? Math.round(m.far * 1.094) : Math.round((m.far * 1.094) / 10) * 10} yd`); this.set("gate", gate);
+  next(target: Mark | null, gate: string, close = 30, pin: Mark | null = null) {
+    const guide = target && (target.far >= close || target.side) ? target : null;
+    this.post(this.sign, "next", "far", guide);
+    if (guide) this.set("gate", gate);
+    const under = !!pin && !!guide && Math.abs(pin.x - guide.x) < 0.35 &&
+      (Math.abs(pin.y - guide.y) < 0.4 || (!!pin.side && pin.side === guide.side));
+    this.post(this.flag, under ? "next pin under" : "next pin", "pinFar", pin && { ...pin, y: under ? Math.min(pin.y, guide.y) : pin.y });
+  }
+  private post(sign: HTMLElement, kind: string, far: string, m: Mark | null) {
+    sign.hidden = !m; if (!m) return; sign.style.left = `${50 + m.x * 50}%`; sign.style.top = `max(${50 - m.y * 50}%, var(--clear, 0px))`; sign.className = `${kind}${m.side < 0 ? " left" : m.side > 0 ? " right" : ""}`;
+    this.set(far, m.far > 1609 ? `${(m.far / 1609).toFixed(1)} mi` : `${m.far < 25 ? Math.round(m.far * 1.094) : Math.round((m.far * 1.094) / 10) * 10} yd`);
   }
   duel(d: { hp: number; kills: number; goal: number; rival: string; theirs: number; shielded: boolean; missile: string }) {
     this.root.classList.add("duel"); this.life.hidden = false; this.life.classList.toggle("low", d.hp < 0.35); this.life.classList.toggle("safe", d.shielded); this.e.hp.style.transform = `scaleX(${d.hp.toFixed(3)})`; this.life.setAttribute("aria-label", `Health ${Math.round(d.hp * 100)}%`);
@@ -146,8 +157,11 @@ export class Hud {
 
 /** Metres to a dot of the map, its middle, and how much smaller a small course is drawn, terrain and markers alike, so that a rider's whole marker fits beside its outermost trail. */
 const DOT = 8.2, MID = 110, FIT = 0.77;
+/** A rider's own mark on the map, for as long as this ride lasts. */
+export interface Pinned { pin?: { x: number; z: number } }
+export const PIN = "#ff4fd8";
 /** Something on the map: a dot, a player (a big numbered disc with an arrow the way they face), or a sign beside its spot, so that the finish line and Bob's cabin never cover each other. */
-export interface Dot { x: number; z: number; color: string; r: number; /** Written beside it on the whole big map. */ label?: string; /** Stays on the rim of a map that moves along under the rider. */ keep?: boolean; encounter?: boolean; player?: 1 | 2; onlyPlayer?: 1 | 2; /** The rider whose map this is, who stands out from everybody else on it. */ own?: boolean; yaw?: number; sign?: "finish" | "cabin"; /** Which way the sign stands off, as a unit vector. */ dx?: number; dz?: number }
+export interface Dot { x: number; z: number; color: string; r: number; /** Written beside it on the whole big map. */ label?: string; /** Stays on the rim of a map that moves along under the rider. */ keep?: boolean; encounter?: boolean; player?: 1 | 2; onlyPlayer?: 1 | 2; /** The rider whose map this is, who stands out from everybody else on it. */ own?: boolean; yaw?: number; sign?: "finish" | "cabin"; pin?: boolean; /** Which way the sign stands off, as a unit vector. */ dx?: number; dz?: number }
 const TIP = 1.85, OWN = { r: 13, tip: 2.35, halo: 5.5 }, reach = (d: Dot) => d.player ? d.r * (d.own ? OWN.tip : TIP) + 2.5 : d.r + 1.75;
 interface Spot { x: number; y: number }
 export function keepClear(spot: Spot, riders: (Spot & { gap: number })[], rim: number): Spot {
@@ -190,7 +204,8 @@ export function drawDot(c: CanvasRenderingContext2D, x: number, y: number, d: Do
       c.save(); c.rotate(d.yaw ?? 0); c.beginPath(); c.moveTo(0, -d.r * TIP); c.lineTo(d.r * 0.85, -d.r * 0.55); c.lineTo(-d.r * 0.85, -d.r * 0.55); c.closePath(); c.lineWidth = 5; c.strokeStyle = INK; c.stroke(); c.fillStyle = "#ffffff"; c.fill(); c.restore();
     }
     disc(d.r + 1.5, INK, INK, 2); disc(d.r - 1.5, d.color, "#ffffff", 3); c.font = `900 ${d.r * 1.35}px system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 3.5; c.strokeStyle = INK; c.strokeText(String(d.player), 0, 1); c.fillStyle = "#ffffff"; c.fillText(String(d.player), 0, 1);
-  } else if (d.encounter) { disc(d.r + 1, INK, INK, 1.5); disc(d.r - 0.5, d.color, "#ffffff", 1.5); }
+  } else if (d.pin) { disc(d.r, d.color, INK, 2.5); disc(d.r * 0.35, "#ffffff", INK, 1); }
+  else if (d.encounter) { disc(d.r + 1, INK, INK, 1.5); disc(d.r - 0.5, d.color, "#ffffff", 1.5); }
   else disc(d.r, d.color, INK, 1.5);
   c.restore();
 }
@@ -201,6 +216,7 @@ export class Map2 {
   private network?: HTMLCanvasElement;
   private rim?: HTMLCanvasElement;
   private dots: Dot[]=[];
+  pins: Pinned[] = [];
   constructor(w: World) {
     this.route=w.level.route;
     const { x: [x], z: [z] } = w.track, l = Math.hypot(x, z) || 1; this.signs = [{ x: 0, z: 0, color: "#ffc233", r: 11, keep: true, sign: "cabin", dx: -x / l, dz: -z / l }, ...(w.cols === N ? [{ x, z, color: "#ffffff", r: 11, sign: "finish" as const, dx: x / l, dz: z / l }] : [])];
@@ -239,9 +255,9 @@ export class Map2 {
     const t=w.track;
     c.lineJoin="round"; c.lineCap="round";
     if (this.route) {
-      for (const road of w.roads) {
+      const pave = (roads: World["roads"]) => { for (const road of roads) {
         const trail=road.kind==="trail", piste=road.kind==="piste";
-        const west = trail && (road.name === "Sand Mountain" || road.name === "Aspen Bowl" || road.name === "Mill Creek");
+        const west = isClimb(road);
         c.lineWidth=piste ? 4 : road.width!>7 ? 3.5 : west ? 3.1 : trail ? 1.9 : 1.25;
         c.strokeStyle=piste ? "#eefcff" : trail ? "#006b6c" : "#43586f";
         c.setLineDash(west ? [7,4] : trail ? [4,3] : []);
@@ -255,7 +271,11 @@ export class Map2 {
           c.restore();
         }
         c.stroke();
-      }
+      } };
+      const plain = (r: World["roads"][number]) => !r.kind || r.kind === "road";
+      pave(w.roads.filter(plain));
+      this.survey(c);
+      pave(w.roads.filter(r => !plain(r)));
       c.setLineDash([]);
       c.fillStyle="#3d414b";
       for (const h of w.houses) c.fillRect((h.x-x0)/DOT,(h.z-z0)/DOT,2,2);
@@ -275,6 +295,15 @@ export class Map2 {
       }
     }
   }
+  private survey(c: CanvasRenderingContext2D) {
+    for (const kind of KINDS) {
+      const { color, width, dash, edge } = TRAIL_KINDS[kind];
+      c.beginPath();
+      for (const t of trails) if (t.kind === kind) t.line.forEach(([x, n], i) => c[i ? "lineTo" : "moveTo"]((x - this.x0) / DOT, (-n - this.z0) / DOT));
+      if (edge) { c.setLineDash([]); c.lineWidth = width + 1.4; c.strokeStyle = edge; c.stroke(); }
+      c.setLineDash(dash); c.lineWidth = width; c.strokeStyle = color; c.stroke();
+    }
+  }
   private highlight(c:CanvasRenderingContext2D,route:Route) {
     c.beginPath();
     for (const [x,n] of roadLine(route)) c.lineTo((x-this.x0)/DOT,(-n-this.z0)/DOT);
@@ -290,38 +319,66 @@ export class Map2 {
     const canvas = document.createElement("canvas");
     canvas.className = "guideMap"; this.full(dots, canvas); return canvas;
   }
-  /** The whole map as it is now, on one rider's own canvas, without what only the other rider should see. */
-  live(player: 1 | 2, to: HTMLCanvasElement) { this.full(this.dots.filter(d => !d.onlyPlayer || d.onlyPlayer === player), to); }
-  full(dots: Dot[]=this.dots, to = this.whole, route=this.route) {
-    const { base: b } = this, k = this.big ? 2 : 4; if (to.width !== b.width * k) { to.width = b.width * k; to.height = b.height * k; } const c = to.getContext("2d"); if (!c) return; c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, b.width, b.height); if (this.network && route && route!==this.route) {
+  /** The whole map as it is now, on one rider's own canvas, without what only the other rider should see, and without pins, which `mapPaper` draws. */
+  live(player: 1 | 2, to: HTMLCanvasElement, hunting = false) { this.full(this.dots.filter(d => !d.onlyPlayer || d.onlyPlayer === player), to, undefined, [], hunting); }
+  full(dots: Dot[]=this.dots, to = this.whole, route=this.route, pins=this.pins, hunting=false) {
+    const { base: b } = this, k = this.big ? 2 : 4; if (to.width !== b.width * k) { to.width = b.width * k; to.height = b.height * k; } const c = to.getContext("2d"); if (!c) return; c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, b.width, b.height); if (this.network && hunting) {
+      c.drawImage(this.network, 0, 0);
+    } else if (this.network && route && route!==this.route) {
       c.drawImage(this.network,0,0); this.highlight(c,route);
     } else c.drawImage(b,0,0);
-    const s = route ? b.height / 850 : this.big ? b.width / 460 : 0.6, on = (d: Dot) => { c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT); c.scale(s, s); drawDot(c, 0, 0, d); c.restore(); }; for (const d of [...dots.filter(d => !d.player), ...this.signs]) on(d);
+    const s = route ? b.height / MAP_LABEL_UNITS : this.big ? b.width / 460 : 0.6, on = (d: Dot) => { c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT); c.scale(s, s); drawDot(c, 0, 0, d); c.restore(); };
+    if (hunting) {
+      for (const d of dots) if (d.player) on(d);
+      return;
+    }
+    for (const d of [...dots.filter(d => !d.player), ...this.signs]) on(d);
     const labels: { x:number; y:number; half:number }[] = [];
+    const clear = (X: number, half: number, base: number, ways: number[]) => ways.map(dy => base + dy*s).find(y =>
+      labels.every(l => Math.abs(y-l.y) >= 17*s || Math.abs(X-l.x) >= half+l.half));
     if (this.big) {
       if (route && route!=="circuit") on({x:3440,z:-1864,sign:"finish",color:"#fff",r:10,dx:1,dz:-.2});
-      c.font=`800 ${(route ? 12 : 11)*s}px system-ui, sans-serif`; c.textAlign="center"; c.lineJoin="round";
+      c.textAlign="center"; c.lineJoin="round";
       for (const [name,[x,north]] of (route ? landmarks : TOWNS)) {
-        const half=c.measureText(name).width/2+8*s;
-        const X=Math.max(half,Math.min(b.width-half,(x-this.x0)/DOT));
+        const ridge=name==="SAND MOUNTAIN NORTH";
+        const lines=ridge ? ["SAND MOUNTAIN","NORTH"] : [name];
+        c.font=`800 ${(ridge ? 8.5 : route ? 12 : 11)*s}px system-ui, sans-serif`;
+        const half=c.measureText(lines[0]).width/2+8*s;
+        const X=ridge ? half : Math.max(half,Math.min(b.width-half,(x-this.x0)/DOT));
         const above = ["HAHNS PEAK","FREESTYLE PARK","LAKE DAM","TREE FORK"].includes(name);
         const Y=(-north-this.z0)/DOT+(above ? -11 : name==="BOB & DODY’S" ? 39 : 21)*s;
         const highlight = name==="SAND MOUNTAIN" || name==="SLO OUTPOST";
         if (route && name!=="BOB & DODY’S" && !(name==="SLO OUTPOST" && route!=="circuit"))
           on({x,z:-north,color:highlight ? "#ffc233" : name==="MILL CREEK GAS" ? "#35d07f" : name.includes("LIFT")?"#c899ff":"#fff",r:highlight ? 7 : 4});
-        c.lineWidth=4*s; c.strokeStyle="#0e1826"; c.strokeText(name,X,Y);
-        c.fillStyle=highlight ? "#ffe283" : "#fff"; c.fillText(name,X,Y);
-        labels.push({x:X,y:Y,half});
+        c.lineWidth=(ridge ? 3 : 4)*s; c.strokeStyle="#0e1826";
+        c.fillStyle=highlight ? "#ffe283" : "#fff";
+        lines.forEach((line,i)=>{
+          const y=Y+10*s*i;
+          c.strokeText(line,X,y); c.fillText(line,X,y);
+          labels.push({x:X,y,half});
+        });
       }
     }
     if (this.big) for (const d of dots) if (d.label) {
       const half=c.measureText(d.label).width/2+8*s, X=Math.max(half,Math.min(b.width-half,(d.x-this.x0)/DOT));
       const base = (d.z-this.z0)/DOT;
-      const Y = [-11,22,-29,40].map(dy => base + dy*s).find(y =>
-        labels.every(l => Math.abs(y-l.y) >= 17*s || Math.abs(X-l.x) >= half+l.half)) ?? base-11*s;
+      const Y = clear(X, half, base, [-11,22,-29,40]) ?? base-11*s;
       labels.push({x:X,y:Y,half});
       c.lineWidth=4*s; c.strokeStyle="#0e1826"; c.strokeText(d.label,X,Y); c.fillStyle=d.color; c.fillText(d.label,X,Y);
     }
+    if (route) {
+      for (const [,[x,n]] of landmarks) labels.push({x:(x-this.x0)/DOT,y:(-n-this.z0)/DOT+4*s,half:7*s});
+      c.font=`700 ${9.5*s}px system-ui, sans-serif`;
+      for (const [text,[x,n],base=SIGN_BASE] of trailLabels) {
+        const X=(x-this.x0)/DOT, half=c.measureText(text).width/2+4*s;
+        if (X<half || X>b.width-half) continue;
+        const Y=clear(X,half,(-n-this.z0)/DOT,[base]);
+        if (Y===undefined) continue;
+        labels.push({x:X,y:Y,half});
+        c.lineWidth=3*s; c.strokeStyle="#fff3d6"; c.strokeText(text,X,Y); c.fillStyle="#3c1f08"; c.fillText(text,X,Y);
+      }
+    }
+    for (const { pin } of pins) if (pin) on({ ...pin, color: PIN, r: 10, pin: true });
     for (const d of dots) if (d.player) on(d);
   }
   /** Dots that are too far away for the picture are left out; one that you must be able to find stays on the rim, with `keep`. */
@@ -335,7 +392,7 @@ export class Map2 {
       c.beginPath(); c.arc(MID, MID, MID - 1, 0, 7); c.clip(); c.fillStyle = "#c3d0e2"; c.fillRect(0, 0, 220, 220);
       if (this.rim) c.drawImage(this.rim, 0, 0);
       c.drawImage(this.base, MID + (this.x0 - mx) / DOT * fit, MID + (this.z0 - mz) / DOT * fit, this.base.width * fit, this.base.height * fit); c.restore();
-      const at = (d: Dot, limit = Infinity) => { const x = (d.x - mx) / DOT * fit, y = (d.z - mz) / DOT * fit, out = Math.max(1, Math.hypot(x, y) / limit); return { x: x / out, y: y / out, out }; };
+      const at = (d: { x: number; z: number }, limit = Infinity) => { const x = (d.x - mx) / DOT * fit, y = (d.z - mz) / DOT * fit, out = Math.max(1, Math.hypot(x, y) / limit); return { x: x / out, y: y / out, out }; };
       const mine = { ...me, r: OWN.r, own: true }, own = at(mine, MID - 1 - reach(mine)), riders = [
         { dot: mine, spot: own },
         ...dots.filter(d => d.player && d !== me).map(d => ({ dot: { ...d, r: 10 }, spot: keepClear(at(d, rim), [{ ...own, gap: 34 }], rim) })),
@@ -346,6 +403,8 @@ export class Map2 {
         const p = d.encounter ? keepClear(real, riders.map(({ dot, spot }) => ({ x: spot.x, y: spot.y, gap: reach(dot) + reach(d) + 1 })), view) : real;
         drawDot(c, MID + p.x, MID + p.y, d);
       }
+      const pin = this.pins[player - 1]?.pin;
+      if (pin) { const p = at(pin, 97); drawDot(c, MID + p.x, MID + p.y, { ...pin, color: PIN, r: 10, pin: true }); }
       for (const { dot, spot } of riders.reverse()) drawDot(c, MID + spot.x, MID + spot.y, dot);
     }
   }
@@ -472,7 +531,8 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
   const settings = () => {
     how.replaceChildren(howTo, helpTable(a.kinds()),
       el("p", {}, "Menu · Race setup has the laps, rivals, weather and steer assist. Settings has the controls and the sound. Escape, or Circle on the controller (B on an Xbox one), brings you back to Play."),
-      el("p", {}, "Whole Valley Realistic · Choose a Free ride start at the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Gray roads, teal trails, purple lifts and orange race lines show the way. The resort and summit trails are game additions. Map data © OpenStreetMap contributors, ODbL 1.0."),
+      el("p", {}, "Whole Valley Realistic · Choose a Free ride start at the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors (ODbL 1.0), USFS & Colorado Parks and Wildlife, for play only."),
+      el("p", {}, "Your pin · In a Free ride, open Map and choose Place pin. Tap the spot, or move the ring to it with the arrow keys or the right stick and choose Pin here. The pink Pin sign then shows the way and how far it is, on the ground and in the air. Move it or take it away on the same map."),
       el("p", {}, "500 mph races · Each map is designed for 500 mph or Standard, and Play shows which. The box above Race changes it for that map only. In a 500 mph Race or Ring race every snowmobile can reach 500 mph, rivals too. You need no tune and pay no points. The speed builds while you hold the gas on a long, clear stretch, so brake early for the bends. These races have their own best times and leaderboards."),
       el("p", {}, "Power-ups · Ride through one in a race to take it. The white snowball with the red pin gives you three exploding snowballs, thrown as usual, for about 20 seconds. The s'more fills the boost bar and makes your next boost last longer. The golden helmet protects you for 7 seconds, and its glow pulses when it is about to run out. What you hold shows by your speed. Each rider can take one from every row, once a lap."),
       el("p", {}, "Steer assist · In a race on the ground it turns you back in when you are about to leave the trail. A small arrow by your speed shows when. Gas, brake, boost and drift stay yours."),

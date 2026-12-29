@@ -29,18 +29,17 @@ export interface Level {
   /** Where an avalanche comes down across the trail. The hill has to be on the left. */
   slide?: Place;
   /** Ground made level for something big: east, north, radius. */
-  yards?: [number, number, number][];
+  yards?: [east: number, north: number, radius: number, fade?: number][];
   /** The Steamboat Lake Outpost stands here and sells gas. Sleds burn gas here in free ride. */
   outpost?: true;
   fast?: true;
 }
 
-/** Neighbouring roofs read off the aerial. */
 const NEIGHBOURS: Level["roofs"] = [
   [-284, -216, 5, 0xb23a2e], [-341, -541, 10, 0xb23a2e], [-424, -307, -30, 0x4b3b34], [-88, -172, 5, 0x5a4a42], [2, -152, 30, 0x33302f], [32, -146, -30, 0x33302f],
   [-164, -152, 90, 0x7c7670], [-191, -162, 90, 0xb23a2e], [468, -37, 0, 0x2f3438], [509, -105, -12, 0x7b3b26], [688, -333, 0, 0x6b4a35], [651, -357, 10, 0x77757a],
   [-585, -26, 40, 0x3f6f8c], [-432, -18, 25, 0x6b4a35], [-315, -4, 0, 0x8a6a4c], [-622, -164, 25, 0x4e6f86], [-549, -395, 20, 0x5a4a42], [-293, -336, -20, 0x2f6f7f],
-  [-395, -395, -40, 0x8b5a3a], [-468, -556, 70, 0x33302f], [-837, -227, 10, 0x6b5a50], [-885, -146, 0, 0x77757a], [636, -790, 25, 0x33302f],
+  [-395, -395, -40, 0x8b5a3a], [-468, -556, 70, 0x33302f], [-837, -227, 10, 0x6b5a50], [-885, -146, 0, 0x77757a], [580, -655, 25, 0x33302f],
 ];
 
 export const LEVELS: Level[] = [

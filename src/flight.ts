@@ -1,6 +1,6 @@
 import type { Circle, Input } from "./sim";
 import { clamp, damp, lerp, smooth, wrapAngle } from "./util";
-import { edge, height, key, type World } from "./world";
+import { edge, girth, height, key, type World } from "./world";
 
 /** Whoever can fly: a sled, or a walker on a horse. */
 export interface Flyer { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number }
@@ -80,10 +80,11 @@ export class Flight {
   }
   /** What is in the way right here. A glancing blow slows you down and shoves you aside. */
   private touch(b: Flyer, g: number, w: World, lumps: readonly Circle[]): { tree: number; hard: boolean } | null {
-    const t = w.trees; for (const p of [-3, 3]) for (const q of [-3, 3]) for (const k of w.grid.get(key(b.x + p, b.z + q)) ?? []) {
-      const size = t.size[k], up = (b.y + 0.8 - t.y[k]) / size, tall = t.kind[k] ? 8.5 : 12; if (size <= 0 || up > tall || t.gone[k] > t.now) continue;
-      const dx = b.x - t.x[k], dz = b.z - t.z[k], d = Math.hypot(dx, dz), wide = size * (t.kind[k] ? (up < 2.5 ? 0.3 : 1.6) : 2.8 * (1 - up / 12)); if (d > wide + 0.8) continue;
-      /* The branches come first, so what counts is how close to the trunk you would pass. */ const miss = dx * Math.cos(b.yaw) + dz * Math.sin(b.yaw), hard = this.v > SOFT && up < tall * 0.85 && Math.abs(miss) < 0.8 + size * 0.4; if (!hard) { this.v *= 0.7; const side = Math.sign(miss) || 1; this.turn += side * 0.9; this.bank += side * 0.5; } return { tree: k, hard };
+    const t = w.trees, near = t.width ? [-8, 0, 8] : [-3, 3];
+    for (const p of near) for (const q of near) for (const k of w.grid.get(key(b.x + p, b.z + q)) ?? []) {
+      const size = t.size[k], width = girth(t, k), up = (b.y + 0.8 - t.y[k]) / size, tall = t.kind[k] ? 8.5 : 12; if (size <= 0 || up > tall || t.gone[k] > t.now) continue;
+      const dx = b.x - t.x[k], dz = b.z - t.z[k], d = Math.hypot(dx, dz), wide = width * (t.kind[k] ? (up < 2.5 ? 0.3 : 1.6) : 2.8 * (1 - up / 12)); if (d > wide + 0.8) continue;
+      /* The branches come first, so what counts is how close to the trunk you would pass. */ const miss = dx * Math.cos(b.yaw) + dz * Math.sin(b.yaw), hard = this.v > SOFT && up < tall * 0.85 && Math.abs(miss) < 0.8 + width * 0.4; if (!hard) { this.v *= 0.7; const side = Math.sign(miss) || 1; this.turn += side * 0.9; this.bank += side * 0.5; } return { tree: k, hard };
     }
     const wall = { tree: -1, hard: true }; for (const h of w.nearbyHouses(b.x,b.z)) { const dx = b.x - h.x, dz = b.z - h.z, c = Math.cos(h.yaw), s = Math.sin(h.yaw), x = Math.abs(dx * c - dz * s), z = Math.abs(dx * s + dz * c); if (x < h.w / 2 + 0.6 && z < h.d / 2 + 0.6 && b.y < h.y + 5.8 + 4 * (1 - z / (h.d / 2 + 0.6))) return wall; }
     if (b.x > CABIN.x0 && b.x < CABIN.x1 && b.z > CABIN.z0 && b.z < CABIN.z1 && b.y < w.cabinY + CABIN.top) return wall;

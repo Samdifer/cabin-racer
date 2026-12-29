@@ -2,13 +2,14 @@ import { PARK } from "./downhill";
 import { RODS } from "./fishing";
 import { type Breed, BREEDS, HORSE_NAMES } from "./herds";
 import { type Jobs, jobsIn } from "./jobs";
+import { type Pantry, pantryIn } from "./pantry";
 import { isObject, SLEDS, type SledId } from "./rider";
 import { saveKey } from "./session";
 import { MAPS } from "./valley";
 
 export const SHIFTS = ["cabin", "marina", "dam"] as const;
 export type ShiftId = typeof SHIFTS[number];
-export interface Pack { balance: number; rod: number; owned?: number; light: boolean; cocoa?: true; tuned?: SledId[]; /** Best seconds of each grooming job this rider was paid for. */ groomed?: Partial<Record<ShiftId, number>>; breeds?: Partial<Record<Breed, Sighting>>; goals?: Record<string, number>; jobs?: Jobs }
+export interface Pack { balance: number; rod: number; owned?: number; light: boolean; cocoa?: true; rifle?: true; mounts?: true; tuned?: SledId[]; /** Best seconds of each grooming job this rider was paid for. */ groomed?: Partial<Record<ShiftId, number>>; breeds?: Partial<Record<Breed, Sighting>>; goals?: Record<string, number>; jobs?: Jobs; pantry?: Pantry }
 export const CUP = 100, TUNE = 10000, DRINK = 90;
 export const FAST = " · 500 mph";
 export interface RecordRun { track: string; route: string; name: string; points: number; time: number }
@@ -28,18 +29,21 @@ const pack = (p: unknown): Pack => {
   const tuned = (Object.keys(SLEDS) as SledId[]).filter(id => list.includes(id)), breeds = breedsIn(v.breeds);
   const times = isObject(v.groomed) ? v.groomed : {}, groomed = SHIFTS.flatMap(id => { const t = times[id]; return typeof t === "number" && Number.isFinite(t) && t > 0 ? [[id, t]] : []; });
   const goals = Object.entries(isObject(v.goals) ? v.goals : {}).filter((e): e is [string, number] => /^[\w-]{1,40}$/.test(e[0]) && Number.isSafeInteger(e[1]) && Number(e[1]) > 0);
-  const jobs = jobsIn(v.jobs);
+  const jobs = jobsIn(v.jobs), pantry = pantryIn(v.pantry);
   return {
     balance: typeof v.balance === "number" && Number.isSafeInteger(v.balance) && v.balance > 0 ? v.balance : 0,
     rod: RODS.findIndex((_, i) => i === v.rod) > 0 ? Number(v.rod) : 0,
     ...(RODS.some((_, i) => i === v.owned && i > Number(v.rod)) ? { owned: Number(v.owned) } : {}),
     light: v.light === true,
     ...(v.cocoa === true ? { cocoa: true } : {}),
+    ...(v.rifle === true ? { rifle: true } : {}),
+    ...(v.mounts === true ? { mounts: true } : {}),
     ...(tuned.length ? { tuned } : {}),
     ...(Object.keys(breeds).length ? { breeds } : {}),
     ...(groomed.length ? { groomed: Object.fromEntries(groomed) } : {}),
     ...(goals.length ? { goals: Object.fromEntries(goals) } : {}),
     ...(jobs ? { jobs } : {}),
+    ...(pantry ? { pantry } : {}),
   };
 };
 export function equip(p: Pack, rod: number) {

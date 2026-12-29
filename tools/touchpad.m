@@ -20,10 +20,8 @@ static void watch(GCController *controller) {
         NSArray<GCController *> *pads = GCController.controllers;
         if (!source || ![pads containsObject:source]) return;
         BOOL linking = source.extendedGamepad.leftThumbstickButton.pressed;
-        if (linking) {
-            for (GCController *other in pads)
-                if (other != source && other.extendedGamepad.leftThumbstickButton.pressed) return;
-        }
+        for (GCController *other in pads)
+            if (other != source && other.extendedGamepad.leftThumbstickButton.pressed) linking = NO;
         printf("id: %s.%d%s\ndata: map\n\n", token.UTF8String, linking ? 1 : 0, pads.count > 1 ? ".multi" : "");
     };
 }
