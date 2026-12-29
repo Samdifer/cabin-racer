@@ -127,3 +127,9 @@ test("a bird calls for one visit in five, once, and has to be left alone before 
 test("landing is over within six seconds anywhere, downhill too", () => {
   for (const world of worlds) for (let k = 0; k < 24; k++) { const a = (k / 24) * Math.PI * 2, { sim, s, fly } = rider(world); s.x = Math.sin(a) * 420; s.z = -Math.cos(a) * 420; s.yaw = a * 5; s.y = height(world, s.x, s.z); sim.wings(s); fly({ throttle: 1, ahead: 0.6 }, 3); sim.wings(s); let t = 0; fly({}, 6, () => { if (s.flight) t += DT; }); expect(s.flight).toBeNull(); expect(t).toBeLessThan(6); }
 });
+
+test("the promise of taking off is true exactly when a sled or a horse then does", () => {
+  for (const [why, change, can] of [["free", {}, true], ["parked", { parked: true }, false], ["buried", { buried: true }, false], ["wrecked", { dead: 1 }, false], ["a rival", { human: -1 }, false]] as const) { const { sim, s } = rider(); Object.assign(s, change); expect(sim.canFly(s), why).toBe(can); sim.wings(s); expect(!!s.flight, why).toBe(can); }
+  const race = new Sim(w), s = makeSled(0, { human: 0 }); race.startRace([s], 1); expect(race.canFly(s)).toBe(false); race.wings(s); expect(s.flight).toBeNull();
+  for (const flies of [undefined, false, true]) { const p = new Walker(w, cabin, [], STARTERS[0].look); if (flies !== undefined) p.mount = { flies } as unknown as Walker["mount"]; expect(p.canFly).toBe(!!flies); p.fly(); expect(!!p.flight).toBe(!!flies); }
+});

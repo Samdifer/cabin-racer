@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { gunzipSync } from "bun";
-import { Box3, Euler, PerspectiveCamera } from "three";
+import { Box3, Euler, PerspectiveCamera, Vector3 } from "three";
 import type { Cabin } from "../src/cabin";
 import type { Mount } from "../src/horse";
 import { realistic } from "../src/real";
@@ -85,4 +85,12 @@ test("houses beside you, ahead of you or below the view leave the camera alone",
   const open = view(plain(), 0); expect(open.at(-1)).toBe(false);
   for (const h of [house(300, 290), house(309, 304), house(300, 306, 0, -13), house(300, 330)]) expect(view(plain(h), 0)).toEqual(open);
   expect(view(plain(house(300, 306)), 0)).not.toEqual(open);
+});
+
+test("on a phone the camera stands ten feet further back outdoors, on foot and in the saddle, and no further indoors", () => {
+  for (const aspect of [0.46, 0.56, 1.78, 2.17]) for (const seat of [0, 1.4]) for (const inside of [false, true]) {
+    const see = (boom: number) => { const p = walker(plain()), cam = new PerspectiveCamera(); if (inside) Object.defineProperty(p, "indoors", { get: () => true }); p.boom = boom; p.put(300, 300, 0); if (seat) p.saddle({ x: 300, z: 300, yaw: 0, seat, side: 1, seated: () => {}, meshes: [], air: null } as unknown as Mount); for (let k = 0; k < 240; k++) p.look(cam, FPS, aspect, false); cam.updateMatrixWorld(); return { far: back(p, cam), fov: cam.fov, at: cam.position.toArray(), head: new Vector3(p.x, p.y + 2 + seat, p.z).project(cam), feet: new Vector3(p.x, p.y, p.z).project(cam) }; };
+    const was = see(0), now = see(3.048), why = `${aspect} ${seat} ${inside}`; expect(now.fov, why).toBe(was.fov); if (inside) { expect(now.at, why).toEqual(was.at); continue; }
+    expect(now.far - was.far, why).toBeCloseTo(3.048, 1); for (const p of [now.head, now.feet]) { expect(Math.abs(p.x), why).toBeLessThan(0.05); expect(Math.abs(p.y), why).toBeLessThan(0.9); }
+  }
 });

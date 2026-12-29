@@ -122,7 +122,7 @@ const swift = (v: number) => smooth(110, SONIC, v);
 export class Chase {
   private yaw = 0; private y = 0; private fov = 62; private pull = 0; private jolt = 0; private roll = 0; private fresh = true; private spin = 0; private aboveIce = false; private roofFloor = -Infinity; /** Under the ice, out of the weather. */ inside = false;
   constructor(readonly cam: THREE.PerspectiveCamera, private w: World) {}
-  /** On a horse you sit higher. */ high = 0; steep = true;
+  /** On a horse you sit higher. */ high = 0; steep = true; /** Metres further back than usual, out in the open. */ boom = 0; private reach = 0;
   reset() { this.fresh = true; }
   hit(p: number) { this.jolt = Math.min(1.4, this.jolt + p); }
   private cameraFloor(at: THREE.Vector3, x: number, z: number, dt: number) {
@@ -133,12 +133,13 @@ export class Chase {
     return this.aboveIce ? 0 : Math.max(height(this.w, x, z), this.roofFloor);
   }
   update(at: THREE.Vector3, yaw: number, s: Sled, dt: number, aspect: number, back: boolean, clock: number, intro: number, gaze = AHEAD) {
-    const v = speedOf(s), run = clamp(v / 66, 0, 1.6), fast = swift(v); if (this.fresh) { this.yaw = yaw; this.y = at.y; this.fresh = this.aboveIce = false; this.roofFloor = -Infinity; }
+    const v = speedOf(s), run = clamp(v / 66, 0, 1.6), fast = swift(v); if (this.fresh) { this.yaw = yaw; this.y = at.y; this.reach = this.boom; this.fresh = this.aboveIce = false; this.roofFloor = -Infinity; }
+    const covered = !s.flight && underCover(at, this.w.cabinY); this.reach = covered ? 0 : this.reach + (this.boom - this.reach) * damp(3.5, dt);
     const drift = v > 14 ? wrapAngle(Math.atan2(s.vx, -s.vz) - yaw) * 0.45 : 0; this.yaw += wrapAngle(yaw + clamp(drift, -0.5, 0.5) - this.yaw) * damp(s.grounded ? 7.5 : 4, dt); this.y += (at.y - this.y) * damp(s.grounded ? 16 : 9, dt);
     const near = this.steep && !back && !s.flight && s.dead <= 0 ? smooth(2.4, 3, aspect) * (1 - smooth(0.02, 0.3, Math.hypot(gaze.yaw, gaze.pitch))) * (1 - smooth(0, 1, intro)) : 0;
     if (near > 0) this.y = Math.min(this.y, at.y + (1.3 * (3.56 / aspect) ** 4.5) / near);
     this.pull += ((s.mode === 2 ? 1 : s.mode || s.pad > 0 ? 0.62 : 0) - this.pull) * damp(5, dt); this.jolt *= Math.exp(-5 * dt); this.roll += (-s.lean * 0.22 - this.roll) * damp(5, dt);
-    const lead = 7 + run * 5; let a = this.yaw + (back ? Math.PI : gaze.yaw), d = 9.4 + run * 1.6 + this.pull * 1.8 + fast * 2.4, h = 4.1 - run * 0.5 + this.high; if (s.dead > 0) { this.spin += dt * 1.1; a += this.spin; d = 13; h = 6; } else { this.spin = 0; if (this.steep) h += Math.tan((7 + 2 * fast) * Math.PI / 180) * (d + lead) * (1 - smooth(0, 1, intro)); }
+    const lead = 7 + run * 5; let a = this.yaw + (back ? Math.PI : gaze.yaw), d = 9.4 + this.reach + run * 1.6 + this.pull * 1.8 + fast * 2.4, h = 4.1 - run * 0.5 + this.high; if (s.dead > 0) { this.spin += dt * 1.1; a += this.spin; d = 13 + this.reach; h = 6; } else { this.spin = 0; if (this.steep) h += Math.tan((7 + 2 * fast) * Math.PI / 180) * (d + lead) * (1 - smooth(0, 1, intro)); }
     if (intro > 0) { const k = smooth(0, 1, intro); a += k * 2.7; d += k * 7; h += k * 2.5; }
     const up = back ? 0 : gaze.pitch, [away, over] = tilt(-d, h - 1.9, up), [ahead, rise] = tilt(lead + Math.max(0, up) * 8, 0, up), spot = { x: at.x + Math.sin(a) * away, y: 0, z: at.z - Math.cos(a) * away }, rush = this.w.cast?.rush; if (rush) shelter(rush, at, spot, false); const { x, z } = spot;
     const y = Math.max(this.y + 1.9 + over, this.cameraFloor(at, x, z, dt) + 1.3), shake = ((0.010 * run * run + this.pull * 0.02) * (1 - 0.85 * fast) + this.jolt * 0.35) * (s.grounded ? 1 : 0.4), n = (k: number) => Math.sin(clock * (31 + k * 7.3)) * Math.sin(clock * (17 + k * 5.1) + k);
@@ -150,7 +151,7 @@ export class Chase {
       else this.roofFloor = -Infinity;
     }
     this.cam.up.set(0, 1, 0);
-    if (!s.flight && underCover(at, this.w.cabinY)) {
+    if (covered) {
       const eye = this.cam.position;
       eye.x = Math.min(9.8, eye.x);
       eye.z = clamp(eye.z, -.8, 2.4);
@@ -164,13 +165,14 @@ export class Chase {
 }
 /** Behind somebody who flies. It takes over from the usual camera on the way up and gives it back on the way down, stays out of the loops and leans a little into the turns. */
 export class Sky {
+  /** Metres further back than usual. */ boom = 0;
   private k = 0; private yaw = 0; private pitch = 0; private roll = 0; private wide = 0; private from = new THREE.Vector3(); private look = new THREE.Quaternion();
   constructor(readonly cam: THREE.PerspectiveCamera, private w: World) {}
   update(at: { x: number; y: number; z: number }, yaw: number, f: Flight | null, dt: number, aspect: number, back: boolean, gaze: { yaw: number; pitch: number }) {
     if (!this.k) { if (!f) return; this.yaw = yaw; this.pitch = this.roll = this.wide = 0; } this.k = clamp(this.k + (f ? dt : -dt) / 0.8, 0, 1); if (!this.k) return;
     const { cam } = this, rush = f?.rush ?? 0, s = smooth(0, 1, this.k), fov = cam.fov; this.from.copy(cam.position); this.look.copy(cam.quaternion);
     this.yaw += wrapAngle(yaw - this.yaw) * damp(5, dt); this.pitch += ((f?.pitch ?? 0) * 0.62 - this.pitch) * damp(4, dt); this.roll += ((f?.bank ?? 0) * 0.38 - this.roll) * damp(4, dt); this.wide += (rush + (f?.boost ? 0.35 : 0) - this.wide) * damp(3, dt);
-    /* A loop: stay outside it, stand back and look up at the rider. */ const out = (f?.out ?? 0) * 0.45, high = (f?.over ?? 0) * 0.45, x = at.x - Math.sin(yaw) * out, y = at.y + 1.6 - high, z = at.z + Math.cos(yaw) * out, a = this.yaw + (back ? Math.PI : gaze.yaw), up = back ? 0 : this.pitch + gaze.pitch, [away, over] = tilt(-9.5 - this.wide * 2.5 - Math.abs(high) * 0.8, 2.9, up), [ahead, rise] = tilt(14, 0.6, up);
+    /* A loop: stay outside it, stand back and look up at the rider. */ const out = (f?.out ?? 0) * 0.45, high = (f?.over ?? 0) * 0.45, x = at.x - Math.sin(yaw) * out, y = at.y + 1.6 - high, z = at.z + Math.cos(yaw) * out, a = this.yaw + (back ? Math.PI : gaze.yaw), up = back ? 0 : this.pitch + gaze.pitch, [away, over] = tilt(-9.5 - this.boom - this.wide * 2.5 - Math.abs(high) * 0.8, 2.9, up), [ahead, rise] = tilt(14, 0.6, up);
     cam.position.set(x + Math.sin(a) * away, y + over, z - Math.cos(a) * away); cam.position.y = Math.max(cam.position.y, ground(this.w, cam.position.x, cam.position.z, at.y) + 1.3); cam.up.set(0, 1, 0); cam.lookAt(x + Math.sin(a) * ahead, y + rise + high * 0.7, z - Math.cos(a) * ahead); cam.rotateZ(-this.roll);
     cam.position.lerpVectors(this.from, cam.position, s); cam.quaternion.slerpQuaternions(this.look, cam.quaternion.clone(), s); frame(cam, lerp(fov, 62 + this.wide * 20, s), aspect);
   }

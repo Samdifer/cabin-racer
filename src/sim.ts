@@ -175,9 +175,10 @@ export class Sim {
   put(s: Sled, x: number, z: number, yaw: number) {
     Object.assign(s, { x, z, yaw, y: height(this.world, x, z), vx: 0, vy: 0, vz: 0, turn: 0, grounded: true, air: 0, dead: 0, damage: 0, heat: Math.min(s.heat, 0.3), mode: 0, spin: 0, flip: 0, spinWant: 0, flipWant: 0, tricks: 0, stuck: 0, safe: 1.5, slip: 0, buried: false, dug: 0, away: 0, flight: null, taps: new Triple(), wheelie: 0, nose: 0, sonic: false, kick: 0 });
   }
+  canFly(s: Sled) { return this.mode === "ride" && s.human >= 0 && !s.parked && !s.buried && s.dead <= 0; }
   /** Take off, or glide down again. Only a free ride has the sky for it. */
   wings(s: Sled) {
-    if (s.flight) return s.flight.land(); if (this.mode !== "ride" || s.human < 0 || s.parked || s.buried || s.dead > 0) return;
+    if (s.flight) return s.flight.land(); if (!this.canFly(s)) return;
     s.flight = new Flight(speedOf(s)); Object.assign(s, { grounded: false, air: 1, roll: 0, spin: 0, flip: 0, spinWant: 0, flipWant: 0, tricks: 0, slip: 0, drifting: false });
   }
   /** On through the rings from the last one flown, with some speed. */

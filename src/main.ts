@@ -40,7 +40,7 @@ import { dress } from "./dress";
 import { coach, CROSSINGS, locate } from "./canyon";
 import { isStunt } from "./stunts";
 import { Calves, Crowd } from "./extras";
-import { type Flight, Triple } from "./flight";
+import { type Flight, type FlightCue, Triple } from "./flight";
 import { Fx } from "./fx";
 import { Gates } from "./gates";
 import { dismount, underCover } from "./garage";
@@ -355,6 +355,15 @@ const crowded = (but: Sled, at: { x: number; z: number } = but) => [...world.nea
 const roomy = (x: number, z: number, obstacles: { x: number; z: number; r: number }[]) => edge(world, x, z).past <= 0 && !obstacles.some(c => Math.hypot(x - c.x, z - c.z) < c.r + 1) && !around(world, x, z, 2).some(k => world.trees.gone[k] <= world.trees.now);
 /** This player in the air, on a sled or a horse. */
 const wings = (p: Player): Flight | null => (p.walker.onFoot ? p.walker.flight : p.sled.flight);
+const MOBILE_FOLLOW_METRES = 3.048;
+const noSky = (p: Player, i: number) => mode !== "ride" || hunt.carries(i) || !!p.borrowed;
+const covered = (p: Player) => underCover(p.walker.onFoot ? p.walker : p.sled, cabin.y);
+function flightCue(p: Player, i: number): FlightCue {
+  const w = p.walker, f = wings(p);
+  if (noSky(p, i) || p.zoom > 0 || p.chair || p.line || p.service || w.sheltered || kitty.driver === i || rangers.helping(i) || wild.bout(i)) return null;
+  if (f) return f.falling ? null : f.landing ? "fly" : "land";
+  return (w.onFoot ? w.canFly : sim.canFly(p.sled)) && !covered(p) ? "fly" : null;
+}
 /** What this player's buttons are called. */
 const names = (i: number) => {
   const box = xbox(controls.padOf(i)), n = keyNames(controls.half(i), controls.kinds[i], box);
@@ -738,7 +747,8 @@ function start(to: Mode, startAt: RealStart | "local" = (level.route && set.real
     p.walker.put(x + side, z, yaw); p.walker.ski(true); p.learn = clock + 10;
     say(i,"Rabbit Ears Park", "warm");
   });
-  for (const r of rivals) r.keep(); for (const p of players) { p.rig.keep(); p.chase.high = duel ? 1.2 : horsey() ? 0.9 : 0; p.chase.steep = !duel; } layout(); if (duel) square();
+  const boom = players.length === 1 && controls.device().coarse ? MOBILE_FOLLOW_METRES : 0;
+  for (const r of rivals) r.keep(); for (const p of players) { p.rig.keep(); p.chase.high = duel ? 1.2 : horsey() ? 0.9 : 0; p.chase.steep = !duel; p.chase.boom = p.sky.boom = p.walker.boom = boom; } layout(); if (duel) square();
   if (set.radio) announce(); controls.playing = true; (document.activeElement as HTMLElement | null)?.blur(); if (race || school) audio.cue("start", 0.62);
   gossip = clock + 8; players.forEach((p, i) => { if (p.lesson) teach(i, p.lesson); }); if (race) both("tom.ready");
 }
@@ -1494,7 +1504,8 @@ function advance(real: number) {
   const first = players[0], foot = first?.walker;
   const call = !!first && strayed(first) && !first.line && kitty.driver !== 0 && !hunt.carries(0) && first.zoom < .4 && offer?.does === "use" && !wild.bout(0);
   touch.root.classList.toggle("chair",!!first?.chair);
-  touch.show(controls.playing && !riderPanels[0] && players.length === 1 && controls.kinds[0] === "touch", foot?.onFoot, offer, foot?.onFoot && foot.open && !first?.chair && !hunt.carries(0) && !wild.bout(0) && !rangers.helping(0) && !(players[0].zoom > 0.4) ? foot.skis : null, players[0] && canSpy(players[0]) ? players[0].zoom > 0.4 : null, !!players[0] && !!wings(players[0]), kitty.driver === 0, call, !!first?.line, !!foot?.flying, first?.arms?.active); controls.pollStart(); controls.menus(real); duo?.tick();
+  const showTouch = controls.playing && !riderPanels[0] && players.length === 1 && controls.kinds[0] === "touch";
+  touch.show(showTouch, foot?.onFoot, offer, foot?.onFoot && foot.open && !first?.chair && !hunt.carries(0) && !wild.bout(0) && !rangers.helping(0) && !(players[0].zoom > 0.4) ? foot.skis : null, players[0] && canSpy(players[0]) ? players[0].zoom > 0.4 : null, !!players[0] && !!wings(players[0]), kitty.driver === 0, call, !!first?.line, !!foot?.flying, first?.arms?.active, showTouch && first ? flightCue(first, 0) : null); controls.pollStart(); controls.menus(real); duo?.tick();
   if (atlas || (mode === "menu" && !pose) || ui.querySelector(".logbook")) return;
   if (paused) return draw(0);
   slowFor -= real; slow += ((slowFor > 0 ? 0.3 : 1) - slow) * damp(slowFor > 0 ? 18 : 5, real); const dt = real * slow; clock += dt; acc += dt; lifts?.update(clock);
@@ -1634,8 +1645,8 @@ function neighbours() {
 }
 /** Three quick presses of the drift button take a sled or a horse into the sky, in the free ride, and three more bring it down. With the stick to one side a press is a trick. */
 function flying(i: number, p: Player, h: Hands) {
-  const w = p.walker, was = wings(p); if (!sim.course && mode !== "pvp" && (mode !== "ride" || hunt.carries(i) || p.borrowed)) return;
-  if (!sim.course && p.triple.press(h.wing, clock, !!was && Math.hypot(h.steer, h.ahead) > 0.35)) { if (!was && underCover(w.onFoot ? w : p.sled, cabin.y)) return say(i, "Head outside to fly"); if (w.onFoot) w.fly(); else sim.wings(p.sled); const f = wings(p); if (f && !was) { if (controls.kinds[i] === "touch") say(i, "Tap Trick 3× to land", "warm"); else say(i, "Fly!", "big warm"); p.air = clock + 14; audio.cue("whoosh", 1, pan(i)); audio.cue(w.onFoot || horsey() ? "neigh" : "overdrive", 0.7, pan(i)); p.flash = 0.2; } else if (f) say(i, f.landing ? "Going down" : "Up again"); }
+  const w = p.walker, was = wings(p); if (!sim.course && mode !== "pvp" && noSky(p, i)) return;
+  if (!sim.course && p.triple.press(h.wing, clock, !!was && Math.hypot(h.steer, h.ahead) > 0.35)) { if (!was && covered(p)) return say(i, "Head outside to fly"); if (w.onFoot) w.fly(); else sim.wings(p.sled); const f = wings(p); if (f && !was) { if (controls.kinds[i] === "touch") say(i, "Lift left thumb · tap Trick 3× to land", "warm"); else say(i, "Fly!", "big warm"); p.air = clock + 14; audio.cue("whoosh", 1, pan(i)); audio.cue(w.onFoot || horsey() ? "neigh" : "overdrive", 0.7, pan(i)); p.flash = 0.2; } else if (f) say(i, f.landing ? "Going down" : "Up again"); }
   const f = wings(p); if (f?.stalled && !p.stalled) { say(i, "Too slow! Nose down", "big"); audio.cue("warning", 0.8, pan(i)); } p.stalled = !!f && f.hold < (p.stalled ? 0.9 : 0.5); if (f) h.reset = false; for (const t of f?.done.splice(0) ?? []) { p.combo = clock - p.trickAt < 5 ? Math.min(4, p.combo + 1) : 1; p.trickAt = clock; const s = p.sled, name = t === "roll" ? "Barrel roll" : "Loop", paid = sim.settled(s) ? 0 : 250 * p.combo, before = s.charge; s.score += paid; if (sim.course) s.charge = Math.min(1, before + 0.15); if (mode === "race") best(s.run, p.combo > 1 ? `${name} x${p.combo}` : name, paid); reward(i, name, p.combo, paid, sim.course ? s.charge - before : undefined); audio.cue("trick", 0.8, pan(i)); }
   if (f && h.boost && !p.swift && (w.onFoot || horsey())) audio.cue("whoosh", 0.8, pan(i)); p.swift = !!f && h.boost; if (p.aloft && !f && w.onFoot) { audio.cue("land", 0.6, pan(i)); } p.aloft = !!f;
   const hit = w.struck; w.struck = null; if (hit) { if (hit.tree >= 0) sim.fell(hit.tree, p.sled); if (hit.hard) { p.sled.score -= 250; say(i, "Crash!", "big"); p.flash = 0.4; audio.cue("smash", 1, pan(i)); audio.cue("neigh", 0.7, pan(i)); controls.rumble(i, 1, 1, 450); } }
