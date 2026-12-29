@@ -6,12 +6,16 @@ import { KINDS, describe, SIGN_BASE, signAt, signed, TRAIL_KINDS, type Trail, tr
 type Listener = (e: object) => void;
 class Part {
   kids: (Part | string)[] = []; heard: Record<string, Listener[]> = {}; style: Record<string, string> = {}; attrs: Record<string, string> = {};
+  onResize?: () => void;
+  textContent = "";
   box = { left: 10, top: 20, width: 400, height: 800 }; parent?: Part;
+  get parentNode() { return this.parent; }
+  remove() { if (this.parent) this.parent.kids = this.parent.kids.filter(k => k !== this); this.parent = undefined; }
   get clientWidth() { return Math.round(this.box.width); } get clientHeight() { return Math.round(this.box.height); }
   scrollLeft = 0; scrollTop = 0; classList = { toggle() {} };
-  setAttribute(k: string, v: string) { this.attrs[k] = v; } toggleAttribute() {} setPointerCapture() {}
+  setAttribute(k: string, v: string) { this.attrs[k] = v; } toggleAttribute() {} setPointerCapture() {} focus() {}
   addEventListener(k: string, f: Listener) { (this.heard[k] ??= []).push(f); }
-  append(...k: (Part | string)[]) { this.kids.push(...k); for (const p of k) if (p instanceof Part) p.parent = this; } replaceChildren(...k: (Part | string)[]) { this.kids = k; }
+  append(...k: (Part | string)[]) { this.kids.push(...k); for (const p of k) if (p instanceof Part) p.parent = this; } replaceChildren(...k: (Part | string)[]) { for (const p of this.kids) if (p instanceof Part) p.parent = undefined; this.kids = []; this.append(...k); }
   getBoundingClientRect() {
     const { parent, style } = this; if (!parent || !style.width) return this.box;
     const { left, top, width, height } = parent.box;
@@ -20,19 +24,28 @@ class Part {
   get text(): string { return this.kids.map(k => typeof k === "string" ? k : k.text).join(""); }
   get all(): Part[] { return this.kids.flatMap(k => typeof k === "string" ? [] : [k, ...k.all]); }
 }
+const observer = Object.getOwnPropertyDescriptor(globalThis, "ResizeObserver");
+class TestObserver {
+  constructor(readonly resize: () => void) {}
+  observe(p: Part) { p.onResize = this.resize; }
+  disconnect() {}
+}
 const had = Object.getOwnPropertyDescriptor(globalThis, "document");
-beforeAll(() => { Object.assign(globalThis, { document: { createElement: () => new Part(), createElementNS: () => new Part() } }); });
-afterAll(() => { if (had) Object.defineProperty(globalThis, "document", had); else Reflect.deleteProperty(globalThis, "document"); });
+beforeAll(() => { Object.assign(globalThis, { ResizeObserver: TestObserver, document: { createElement: () => new Part(), createElementNS: () => new Part() } }); });
+afterAll(() => {
+  if (observer) Object.defineProperty(globalThis, "ResizeObserver", observer); else Reflect.deleteProperty(globalThis, "ResizeObserver");
+  if (had) Object.defineProperty(globalThis, "document", had); else Reflect.deleteProperty(globalThis, "document");
+});
 
 const BOUNDS = { x: -8030.4, z: -7200, width: 14194.2, depth: 16514.8 };
 function open(on = true, riders: Pinned[] = [], from?: () => { x: number; z: number }) {
-  const whole = new Part(), chart = mapPaper(whole as unknown as HTMLElement, () => BOUNDS, "t-", undefined, on, riders, from), frame = chart.frame as unknown as Part, paper = chart.paper as unknown as Part;
+  const whole = new Part(), chart = mapPaper(whole as unknown as HTMLElement, () => BOUNDS, "t-", { trails: on, riders, from }), frame = chart.frame as unknown as Part, paper = chart.paper as unknown as Part;
   const zoom = (k: number, e: number, n: number) => chart.show(e, -n, k);
   const over = (east: number, north: number) => {
     const { left, top, width: w, height: h } = whole.getBoundingClientRect(), k = Math.min(w / BOUNDS.width, h / BOUNDS.depth);
     return { clientX: left + (w - BOUNDS.width * k) / 2 + (east - BOUNDS.x) * k, clientY: top + (h - BOUNDS.depth * k) / 2 + (-north - BOUNDS.z) * k };
   };
-  const send = (type: string, at: object, pointerType = "mouse", more: object = {}) => { for (const k of type === "pointerup" ? [type, "lostpointercapture"] : [type]) paper.heard[k]?.forEach(f => f({ pointerId: 1, isPrimary: true, buttons: 0, pointerType, ...at, ...more })); };
+  const send = (type: string, at: object, pointerType = "mouse", more: object = {}) => { for (const k of type === "pointerup" ? [type, "lostpointercapture"] : [type]) paper.heard[k]?.forEach(f => f({ pointerId: 1, button: 0, buttons: 0, pointerType, ...at, ...more })); };
   const lit = () => {
     const svg = frame.all.find(p => p.attrs.class === "trail-lit"), lines = svg?.kids as Part[] | undefined;
     if (!svg || !lines?.length) return null;
@@ -41,8 +54,13 @@ function open(on = true, riders: Pinned[] = [], from?: () => { x: number; z: num
     expect(edge).toEqual(line); return { line, dash: lines[1].attrs["stroke-dasharray"] };
   };
   const follows = (t: Trail) => { const { line } = lit()!; expect(line).toHaveLength(t.line.length); t.line.forEach(([e, n], i) => { const at = over(e, n); expect(line[i].clientX).toBeCloseTo(at.clientX, 6); expect(line[i].clientY).toBeCloseTo(at.clientY, 6); }); };
-  const button = (id: string) => frame.all.find(p => p.attrs.id === "t-" + id), click = (id: string, detail = 1) => button(id)!.heard.click.forEach(f => f({ detail }));
-  return { button, click, discs: () => frame.all.find(p => p.attrs.class === "map-pins")!.kids.length / 3, zoom, over, send, lit, follows, size: () => frame.all.find(p => p.attrs.class === "trail-lit")!.style.width, resize: (width: number, height: number) => { paper.box = { ...paper.box, width, height }; }, middle: () => ({ x: paper.box.left + paper.box.width / 2, y: paper.box.top + paper.box.height / 2 }), pad: chart.pad, name: () => frame.all.find(p => p.attrs.class === "trail-name")?.text };
+  const controls = [chart.fit, chart.larger, chart.smaller, chart.find, ...((chart.pinTools as unknown as Part | null)?.all ?? [])] as (Part | null)[];
+  const button = (id: string) => controls.find(p => p?.attrs.id === "t-" + id), click = (id: string, detail = 1) => button(id)!.heard.click.forEach(f => f({ detail }));
+  const scaleBar = () => {
+    const [label, line] = (chart.ruler as unknown as Part).all;
+    return { label: label.textContent, width: parseFloat(line.style.width) };
+  };
+  return { button, click, scaleBar, discs: () => frame.all.find(p => p.attrs.class === "map-pins")!.kids.length / 3, zoom, over, send, lit, follows, size: () => frame.all.find(p => p.attrs.class === "trail-lit")!.style.width, resize: (width: number, height: number) => { paper.box = { ...paper.box, width, height }; paper.onResize?.(); }, middle: () => ({ x: paper.box.left + paper.box.width / 2, y: paper.box.top + paper.box.height / 2 }), pad: chart.pad, name: () => frame.all.find(p => p.attrs.class === "trail-name")?.text };
 }
 const ON_480 = [-6522, -1461] as const, NOWHERE = [2000, -7000] as const;
 
@@ -74,8 +92,9 @@ test("a trail tap consumes the extra browser click that could open a nearby menu
   const m = open(), at = m.over(...ON_480);
   let consumed = false;
   m.send("pointerdown", at, "touch"); m.send("pointerup", at, "touch");
-  m.send("touchend", { preventDefault() { consumed = true; } }, "touch");
+  m.send("touchend", { cancelable: true, preventDefault() { consumed = true; } }, "touch");
   expect(consumed).toBe(true);
+  m.send("touchend", { cancelable: false, preventDefault() { throw Error("Scroll already started"); } }, "touch");
   expect(m.name()).toContain("FR 480");
 });
 test("tapping a printed Sand Mountain number on a phone names and lights its own line, and bare land beside it does not", () => {
@@ -106,7 +125,7 @@ test("a tap names a line, but dragging the map or a second finger does not", () 
   const m = open(); m.zoom(4, -6000, -1800); const at = m.over(...ON_480), away = { ...at, clientX: at.clientX - 40 };
   m.send("pointermove", at, "touch"); expect(m.name()).toBe("");
   m.send("pointerdown", away, "touch"); m.send("pointermove", at, "touch"); m.send("pointerup", at, "touch"); expect(m.name()).toBe("");
-  m.zoom(4, -6000, -1800); m.send("pointerdown", at, "touch"); m.send("pointerdown", at, "touch", { isPrimary: false }); m.send("pointerup", at, "touch"); expect(m.name()).toBe("");
+  m.zoom(4, -6000, -1800); m.send("pointerdown", at, "touch"); m.send("pointerdown", at, "touch", { pointerId: 2 }); m.send("pointerup", at, "touch"); m.send("pointerup", at, "touch", { pointerId: 2 }); expect(m.name()).toBe("");
   m.send("pointerdown", at, "touch"); m.send("pointerup", at, "touch"); expect(m.name()).toContain("FR 480");
 });
 test("moving to the Outpost clears a previous trail name, and the stick identifies a road at the centre", () => {
@@ -130,7 +149,7 @@ test("the light goes out with the name: over open land, on leaving, on a drag, o
   point(); m.send("pointermove", m.over(...NOWHERE)); dark();
   point(); m.send("pointerleave", {}); dark();
   point(); const at = m.over(...ON_480); m.send("pointerdown", at); m.send("pointermove", { ...at, clientX: at.clientX - 40 }, "mouse", { buttons: 1 }); m.send("pointerup", at); dark();
-  point(); m.send("wheel", { deltaY: -50, offsetX: 9, offsetY: 9, preventDefault() {} }); dark();
+  point(); m.send("wheel", { deltaY: -50, clientX: 19, clientY: 29, preventDefault() {} }); dark();
   point(); m.zoom(5, 3485, 1886); dark();
 });
 test("two lines with the same words are still two lines, and each rider's map lights its own", () => {
@@ -182,7 +201,7 @@ test("only a tap after Place pin sets it: trail taps, drags, a second finger, an
   const rider: Pinned = {}, m = open(true, [rider]); m.zoom(4, ...ON_480); const at = m.over(...ON_480), tap = (more = {}) => { m.send("pointerdown", at, "touch", more); m.send("pointerup", at, "touch", more); };
   tap(); expect(m.name()).toContain("FR 480"); expect(rider.pin).toBeUndefined();
   m.click("pin"); m.send("pointerdown", { ...at, clientX: at.clientX - 40 }); m.send("pointermove", at); m.send("pointerup", at); expect(rider.pin).toBeUndefined();
-  m.zoom(4, ...ON_480); m.send("pointerdown", at); m.send("pointerdown", at, "touch", { isPrimary: false }); m.send("pointerup", at); tap({ button: 2 }); expect(rider.pin).toBeUndefined();
+  m.zoom(4, ...ON_480); m.send("pointerdown", at); m.send("pointerdown", at, "touch", { pointerId: 2 }); m.send("pointerup", at); m.send("pointerup", at, "touch", { pointerId: 2 }); tap({ button: 2 }); expect(rider.pin).toBeUndefined();
   m.click("unpin"); tap(); expect(rider.pin).toBeUndefined(); expect(m.name()).toContain("FR 480");
   m.click("pin"); tap(); near(rider, ...ON_480); m.click("pin"); m.zoom(4, 100, -200); m.click("pin"); near(rider, 100, -200); m.click("unpin"); expect(rider.pin).toBeUndefined();
 });
@@ -194,4 +213,91 @@ test("without a pointer the map opens at the rider, moves under the ring, and Pi
 });
 test("a map for two shows both pins and has no buttons to place one, and a map for nobody has none either", () => {
   const m = open(true, [{ pin: { x: 1, z: 2 } }, { pin: { x: 3, z: 4 } }]); expect(m.discs()).toBe(2); expect(m.button("pin")).toBeUndefined(); expect(open().button("pin")).toBeUndefined();
+});
+
+test("pinching keeps the terrain under the moving midpoint, and the remaining finger can pan without placing", () => {
+  const rider: Pinned = {}, m = open(true, [rider]);
+  const east = BOUNDS.x + BOUNDS.width / 2, north = -BOUNDS.z - BOUNDS.depth / 2;
+  m.zoom(1, east, north); m.click("pin");
+  const { x, y } = m.middle(), send = (action: string, pointerId: number, clientX: number, clientY: number) =>
+    m.send("pointer" + action, { clientX, clientY }, "touch", { pointerId });
+  send("down", 1, x - 40, y); send("down", 2, x + 40, y);
+  send("move", 1, x - 60, y + 20); send("move", 2, x + 100, y + 20);
+  expect(m.over(east, north)).toEqual({ clientX: x + 20, clientY: y + 20 });
+  expect(parseFloat(m.size())).toBeCloseTo(200);
+  send("up", 2, x + 100, y + 20); send("move", 1, x - 36, y + 20); send("up", 1, x - 36, y + 20);
+  expect(m.over(east, north)).toEqual({ clientX: x + 44, clientY: y + 20 });
+  expect(rider.pin).toBeUndefined();
+  send("down", 1, x, y); send("cancel", 1, x, y); send("up", 1, x, y);
+  expect(rider.pin).toBeUndefined();
+  const target = m.over(east, north);
+  send("down", 1, target.clientX, target.clientY); send("up", 1, target.clientX, target.clientY);
+  near(rider, east, north);
+  m.click("fit");
+  expect(parseFloat(m.size())).toBe(100);
+});
+
+test("Find me uses the rider's current position and keeps any closer zoom", () => {
+  let x = 0, z = 0;
+  const m = open(true, [], () => ({ x, z })), centered = () => {
+    const { x: cx, y: cy } = m.middle(), p = m.over(x, -z);
+    expect(p.clientX).toBeCloseTo(cx); expect(p.clientY).toBeCloseTo(cy);
+  };
+  m.zoom(1, 0, 0); m.click("find"); centered();
+  expect(parseFloat(m.size())).toBe(250);
+  m.zoom(4, 0, 0); x = 1000; z = -2500; m.click("find"); centered();
+  expect(parseFloat(m.size())).toBe(400);
+  expect(open().button("find")).toBeUndefined();
+});
+
+test("rotating after a drag keeps the same center and keeps the edge in view at the pan limit", () => {
+  const m = open();
+  m.zoom(5, 0, 0);
+  const target = m.over(1000, 500), { x, y } = m.middle();
+  m.send("pointerdown", target, "touch");
+  m.send("pointermove", { clientX: x, clientY: y }, "touch");
+  m.send("pointerup", { clientX: x, clientY: y }, "touch");
+  for (const [w, h] of [[760, 310], [320, 550], [960, 405]]) {
+    m.resize(w, h);
+    const p = m.over(1000, 500);
+    expect(p.clientX).toBeCloseTo(m.middle().x);
+    expect(p.clientY).toBeCloseTo(m.middle().y);
+  }
+  m.pad.stick!(1, 0, 5);
+  const edge = BOUNDS.x + BOUNDS.width;
+  for (const [w, h] of [[960, 405], [320, 550], [760, 310]]) {
+    m.resize(w, h);
+    const dx = m.over(edge, 500).clientX - m.middle().x;
+    expect(dx).toBeCloseTo(w === 320 ? w / 2 : 0);
+  }
+  m.click("fit");
+  expect(parseFloat(m.size())).toBe(100);
+});
+
+test("a pin shows range and bearing, and both recenter buttons leave it in place", () => {
+  const rider: Pinned = { pin: { x: 0, z: -1609.344 } };
+  const m = open(true, [rider], () => ({ x: 0, z: 0 }));
+  m.click("fit");
+  expect(m.button("view-pin")!.textContent).toBe("Pin · 1.0 mi N");
+  for (const id of ["find", "view-pin"]) {
+    m.click(id);
+    const p = m.over(0, id === "find" ? 0 : 1609.344);
+    expect(p.clientX).toBeCloseTo(m.middle().x);
+    expect(p.clientY).toBeCloseTo(m.middle().y);
+    near(rider, 0, 1609.344);
+  }
+  m.click("pin"); m.pad.stick!(1, 0, .2); m.click("unpin");
+  near(rider, 0, 1609.344);
+});
+
+test("the scale matches distances on the ground at different zooms and screen sizes", () => {
+  const m = open();
+  for (const [w, h, k] of [[400, 800, 1], [400, 800, 6], [844, 390, 4], [568, 320, 10]]) {
+    m.resize(w, h); m.zoom(k, 0, 0);
+    const { width, label } = m.scaleBar();
+    const meters = parseFloat(label.replace("½", ".5")) * (label.endsWith("mi") ? 1609.344 : .9144);
+    expect(width).toBeGreaterThan(0);
+    expect(width).toBeLessThanOrEqual(55);
+    expect(width).toBeCloseTo(m.over(meters, 0).clientX - m.over(0, 0).clientX);
+  }
 });

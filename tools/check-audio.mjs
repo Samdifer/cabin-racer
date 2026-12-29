@@ -160,7 +160,7 @@ try {
     await pause(); await adjust(0,0); await click("#resume"); await check("master muted",[],true);
     await pause(); await adjust(0,.8); await adjust(1,.6); await click("#resume"); await check("restored");
   }
-  await home(); await click("#go-cabin"); await check("cabin",["cabin","room"]);
+  await home(); await click("#more-modes"); await click("#go-cabin"); await check("cabin",["cabin","room"]);
   await click('button:text-is("Front door")'); await click('button:text-is("Lights")');
   if(!await js("cabinRacer.cabin.stove")) await click('button:text-is("Stove")');
   await check("interactions",["fire","lights","door"]);

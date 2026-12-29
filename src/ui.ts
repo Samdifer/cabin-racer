@@ -120,7 +120,7 @@ export class Hud {
   }
   private post(sign: HTMLElement, kind: string, far: string, m: Mark | null) {
     sign.hidden = !m; if (!m) return; sign.style.left = `${50 + m.x * 50}%`; sign.style.top = `max(${50 - m.y * 50}%, var(--clear, 0px))`; sign.className = `${kind}${m.side < 0 ? " left" : m.side > 0 ? " right" : ""}`;
-    this.set(far, m.far > 1609 ? `${(m.far / 1609).toFixed(1)} mi` : `${m.far < 25 ? Math.round(m.far * 1.094) : Math.round((m.far * 1.094) / 10) * 10} yd`);
+    this.set(far, distance(m.far));
   }
   duel(d: { hp: number; kills: number; goal: number; rival: string; theirs: number; shielded: boolean; missile: string }) {
     this.root.classList.add("duel"); this.life.hidden = false; this.life.classList.toggle("low", d.hp < 0.35); this.life.classList.toggle("safe", d.shielded); this.e.hp.style.transform = `scaleX(${d.hp.toFixed(3)})`; this.life.setAttribute("aria-label", `Health ${Math.round(d.hp * 100)}%`);
@@ -160,6 +160,7 @@ const DOT = 8.2, MID = 110, FIT = 0.77;
 /** A rider's own mark on the map, for as long as this ride lasts. */
 export interface Pinned { pin?: { x: number; z: number } }
 export const PIN = "#ff4fd8";
+export const distance = (m: number) => m > 1609 ? `${(m / 1609).toFixed(1)} mi` : `${m < 25 ? Math.round(m * 1.094) : Math.round((m * 1.094) / 10) * 10} yd`;
 /** Something on the map: a dot, a player (a big numbered disc with an arrow the way they face), or a sign beside its spot, so that the finish line and Bob's cabin never cover each other. */
 export interface Dot { x: number; z: number; color: string; r: number; /** Written beside it on the whole big map. */ label?: string; /** Stays on the rim of a map that moves along under the rider. */ keep?: boolean; encounter?: boolean; player?: 1 | 2; onlyPlayer?: 1 | 2; /** The rider whose map this is, who stands out from everybody else on it. */ own?: boolean; yaw?: number; sign?: "finish" | "cabin"; pin?: boolean; /** Which way the sign stands off, as a unit vector. */ dx?: number; dz?: number }
 const TIP = 1.85, OWN = { r: 13, tip: 2.35, halo: 5.5 }, reach = (d: Dot) => d.player ? d.r * (d.own ? OWN.tip : TIP) + 2.5 : d.r + 1.75;
@@ -444,7 +445,13 @@ function pickControls(s: Settings, a: { kinds(): Scheme[]; device(): Device; due
 }
 const riderAssistToggles = (s: Settings, done: () => void) => s.riders.slice(0, s.players).map((_, i) => choose(s.players === 2 ? `Rider ${i + 1} steer assist` : "Steer assist", `assist${i}`, [["Off", 0], ["On", 1]], s.steerAssist[i] ? 1 : 0, v => { s.steerAssist[i] = v === "1"; done(); }));
 
-export interface MenuActions { chart(): void; journals(): HTMLElement; /** A picture of the big map, for the level that has one. */ map: HTMLElement; volume(): void; radio(id: string): void; play(m: Mode | "quick"): void; rider(i: number): void; track(id: string): void; changed(): void; click(): void; kinds(): Scheme[]; device(): Device; prix?: { label(): string; open(): void; page(draw: () => void): (HTMLElement | null)[]; leave(): void } }
+function mapPreview(a: Pick<MenuActions, "chart" | "map">, id?: string) {
+  const button: HTMLElement = el("button", { class: "map-preview", click: () => a.chart(button) }, a.map, el("span", {}, "Map"));
+  if (id) button.setAttribute("id", id);
+  return button;
+}
+
+export interface MenuActions { chart(from: HTMLElement): void; journals(): HTMLElement; /** A picture of the big map, for the level that has one. */ map: HTMLElement; volume(): void; radio(id: string): void; play(m: Mode | "quick"): void; rider(i: number): void; track(id: string): void; changed(): void; click(): void; kinds(): Scheme[]; device(): Device; prix?: { label(): string; open(): void; page(draw: () => void): (HTMLElement | null)[]; leave(): void } }
 const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 /** The menu that is on screen, so a gamepad plugged in later can refresh its help. */
 let refresh: (() => void) | null = null; if (typeof window !== "undefined") for (const k of ["gamepadconnected", "gamepaddisconnected"]) window.addEventListener(k, () => refresh?.());
@@ -493,34 +500,60 @@ function fullscreenControl(d: Device) {
   };
   setScreenListener(show); show(false); return box;
 }
-export type Page = "play" | "prix" | "setup" | "logbook" | "settings";
+export type Page = "play" | "course" | "start" | "route" | "modes" | "prix" | "setup" | "logbook" | "settings";
+const BACK: Record<Exclude<Page, "play">, [Page, string]> = {
+  course: ["play", "choose-course"], start: ["play", "choose-start"], route: ["play", "choose-route"],
+  modes: ["play", "more-modes"], prix: ["modes", "go-prix"], setup: ["play", "race-setup"],
+  logbook: ["play", "lobby-logbook"], settings: ["play", "lobby-settings"],
+};
 export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElement {
   const root = el("main", { class: "menu home" });
-  const howTo = el("summary", {}, "How to play"), how = el("details", { id: "how" }), audio = el("details", { id: "audio-options" }, el("summary", {}, "Sound and music"), ...volumeControls(s, a.volume)), credits = soundCredits(), map = el("button", { class: "map-preview", click: a.chart }, a.map, el("span", {}, "Map"));
-  const open = (to: Page, focus = "") => { if (page === "prix") a.prix?.leave(); page = to; if (to === "prix") a.prix?.open(); a.click(); draw(); root.scrollTop = 0; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); };
+  const howTo = el("summary", {}, "How to play"), how = el("details", { id: "how" }), audio = el("details", { id: "audio-options" }, el("summary", {}, "Sound and music"), ...volumeControls(s, a.volume)), credits = soundCredits(), map = mapPreview(a, "lobby-map");
+  const open = (to: Page, focus = `lobby-${to}`) => { if (page === "prix") a.prix?.leave(); page = to; if (to === "prix") a.prix?.open(); a.click(); draw(); root.scrollTop = 0; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); };
   const done = () => { a.changed(); a.click(); draw(); }, set = (f: (v: string) => void) => (v: string) => { f(v); done(); };
-  const tab = (to: Page, text: string) => el("button", { id: `lobby-${to}`, ...(page === to || (to === "play" && (page === "setup" || page === "prix")) ? { "aria-current": "page" } : {}), click: () => open(to) }, text);
+  const tab = (to: Page, text: string) => el("button", { id: `lobby-${to}`, ...(page === to || (to === "play" && page !== "settings" && page !== "logbook") ? { "aria-current": "page" } : {}), click: () => open(to) }, text);
   const part = (title: string, ...kids: (HTMLElement | null)[]) => el("section", { class: "opts" }, el("h3", {}, title), ...kids), note = (text: string) => el("p", { class: "note" }, text);
-  const under = (title: string, ...kids: (HTMLElement | null)[]) => [el("div", { class: "page-head" }, el("button", { class: "back", id: "lobby-back", click: () => open("play", page === "setup" ? "race-setup" : page === "prix" ? "go-prix" : `lobby-${page}`) }, "Back"), el("h2", {}, title)), ...kids];
-  const go = (m: Mode, text: string, where = startsAt(m, s.track) === s.track ? "" : levelOf(startsAt(m, s.track)).name) => el("button", { id: `go-${m}`, click: () => a.play(m) }, el("span", {}, text), where ? el("small", {}, where) : null);
+  const under = (title: string, ...kids: (HTMLElement | null)[]) => [el("div", { class: "page-head" },
+    el("button", { class: "back", id: "lobby-back", click: () => { if (page !== "play") open(...BACK[page]); } }, page === "course" || page === "start" || page === "route" ? "Done" : "Back"), el("h2", {}, title), map), ...kids];
+  const go = (m: Mode, text: string, where = startsAt(m, s.track) === s.track ? "" : levelOf(startsAt(m, s.track)).name) =>
+    el("button", { id: `go-${m}`, class: m === "ride" || m === "race" ? "main" : "", click: () => a.play(m) },
+      el("span", {}, text), where ? el("small", {}, where) : null);
+  const door = (to: Page, id: string, text: string, detail = "", focus = "lobby-back") =>
+    el("button", { id, class: "lobby-door", click: () => open(to, focus) },
+      el("span", {}, text), detail ? el("small", {}, detail) : null);
   const play = () => {
-    const designed = !!levelOf(s.track).fast, own = s.speed[s.track], ringed = startsAt("rings", s.track);
-    const small = phone(a.device()), laps = s.track !== "real" ? `${s.laps} ${s.laps === 1 ? "lap" : "laps"}` : s.route === "circuit" ? "1 lap" : "Point to point";
-    const setup = el("button", { id: "race-setup", click: () => open("setup", "lobby-back") }, el("span", {}, "Race setup"), el("small", {}, `${laps} · ${s.rivals || "No"} rivals`));
-    const fast = el("div", { class: "fast" }, el("input", { type: "checkbox", id: "fast", "aria-describedby": "fast-hint", checked: fastRace(s), disabled: s.horses, change: e => { const on = (e.target as HTMLInputElement).checked; if (on === designed) delete s.speed[s.track]; else s.speed[s.track] = on; done(); } }),
-      el("label", { for: "fast" }, "500 mph races"), el("small", { id: "fast-hint" }, `Designed for ${speedName(designed)}${s.horses ? ". Choose Snowmobiles in Race setup to change it." : own === undefined ? "" : ` · you chose ${speedName(own)}`}`));
+    const real = s.track === "real", laps = real ? (s.route === "circuit" ? "1 lap" : "Point to point") : `${s.laps} ${s.laps === 1 ? "lap" : "laps"}`;
+    const start = STOPS[s.realStart ?? "cabin"].name;
     return [
-      small ? null : el("div", { class: "lead" }, choose("Riders", "players", [["Solo", 1], ["Split screen", 2]], s.players, set(v => (s.players = v === "2" ? 2 : 1))), setup),
-      choose("Track", "track", MAPS.map(l => [l.name, l.id]), s.track, v => { a.track(v); draw(); }),
-      s.track === "real" ? choose("Ground race", "route", (Object.keys(ROUTES) as Route[]).map(k => [ROUTES[k], k]), s.route, set(v => { s.route = v as Route; a.track("real"); })) : null,
-      s.track === "real" ? choose("Free ride start", "start", STARTS.map(k => [STOPS[k].name, k]), s.realStart ?? "cabin", set(v => { s.realStart = v as RealStart; })) : null,
-      small ? el("div", { class: "lead" }, fast, setup) : fast,
-      el("div", { class: "go" }, el("button", { class: "main", id: "go-race", click: () => a.play("race") }, "Race"), el("button", { class: "main", id: "go-quick", title: "One lap of Lake Launch. Score 1,000 by checkpoint 3.", click: () => a.play("quick") }, "Quick Play"), a.prix ? el("button", { id: "go-prix", click: () => open("prix", "prix-start") }, el("span", {}, "Grand Prix"), el("small", {}, a.prix.label())) : null, go("rings", "Ring race", ringed === s.track ? "" : `${levelOf(ringed).name} · ${speedName(fastRace(s, ringed))}`), go("ride", "Free ride", s.track === "real" ? STOPS[s.realStart ?? "cabin"].name : undefined), small ? null : go("pvp", "PvP", `Two riders · ${levelOf("quay").name}`), go("ski", "Ski park"), go("school", "Ride school"), go("cabin", "Visit the cabin")),
+      el("div", { class: "course-card" }, door("course", "choose-course", "Change course", levelOf(s.track).name), map),
+      el("div", { class: "play-starts" },
+        go("ride", "Free ride", real ? start : undefined), go("race", "Race", real ? ROUTES[s.route] : ""),
+        real ? door("start", "choose-start", "Change start") : null, real ? door("route", "choose-route", "Change race route") : null),
+      el("div", { class: "play-options" },
+        el("button", { id: "go-quick", title: "One lap of Lake Launch. Score 1,000 by checkpoint 3.", click: () => a.play("quick") }, el("span", {}, "Quick Play"), el("small", {}, "Lake Launch")),
+        door("setup", "race-setup", "Race setup", `${laps} · ${s.rivals || "No"} rivals`),
+        door("modes", "more-modes", "More modes", phone(a.device()) ? "Ski · Grand Prix" : s.players === 2 ? "Split screen · 2P" : "Split screen · PvP")),
     ];
   };
+  const modes = () => {
+    const ringed = startsAt("rings", s.track), small = phone(a.device());
+    return under("More modes",
+      small ? null : choose("Riders", "players", [["Solo", 1], ["Split screen", 2]], s.players, set(v => (s.players = v === "2" ? 2 : 1))),
+      el("div", { class: "go" },
+        a.prix ? door("prix", "go-prix", "Grand Prix", a.prix.label(), "prix-start") : null,
+        go("rings", "Ring race", ringed === s.track ? "" : `${levelOf(ringed).name} · ${speedName(fastRace(s, ringed))}`),
+        go("ski", "Ski park"), go("school", "Ride school"), go("cabin", "Visit the cabin"),
+        small ? null : go("pvp", "PvP", `Two riders · ${levelOf("quay").name}`)));
+  };
+  const course = () => under("Courses", choose("Course", "track", MAPS.map(l => [l.name, l.id]), s.track, v => { a.track(v); draw(); }));
+  const start = () => under("Free ride start", choose("Start", "start", STARTS.map(k => [STOPS[k].name, k]), s.realStart ?? "cabin", set(v => { s.realStart = v as RealStart; })));
+  const route = () => under("Race route", choose("Route", "route", (Object.keys(ROUTES) as Route[]).map(k => [ROUTES[k], k]), s.route, set(v => { s.route = v as Route; a.track("real"); })));
   const rules = () => {
-    const { name, sky } = levelOf(s.track), stunt = isStunt(s.track);
-    return under("Race setup",
+    const { name, sky, fast: speed } = levelOf(s.track), stunt = isStunt(s.track);
+    const designed = !!speed, own = s.speed[s.track];
+    const fast = el("div", { class: "fast" }, el("input", { type: "checkbox", id: "fast", "aria-describedby": "fast-hint", checked: fastRace(s), disabled: s.horses, change: e => { const on = (e.target as HTMLInputElement).checked; if (on === designed) delete s.speed[s.track]; else s.speed[s.track] = on; done(); } }),
+      el("label", { for: "fast" }, "500 mph races"), el("small", { id: "fast-hint" }, `Designed for ${speedName(designed)}${s.horses ? ". Choose Snowmobiles in Race setup to change it." : own === undefined ? "" : ` · you chose ${speedName(own)}`}`));
+    return under("Race setup", fast,
       part("Ride", choose("You ride", "horses", [["Snowmobiles", 0], ["Rainbow horses", 1]], s.horses ? 1 : 0, set(v => (s.horses = v === "1"))),
         stunt || s.horses ? note((stunt ? `${name} always uses snowmobiles. ` : "") + (s.horses ? "While Rainbow horses is chosen, 500 mph races stay off." : "")) : null, ...riderAssistToggles(s, done)),
       part("Race", s.track === "real" ? note("This race runs once from start to finish, so there are no laps to set.") : choose("Laps", "laps", [["1", 1], ["2", 2], ["3", 3], ["5", 5]], s.laps, set(v => (s.laps = +v))),
@@ -530,30 +563,36 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
   };
   const settings = () => {
     how.replaceChildren(howTo, helpTable(a.kinds()),
-      el("p", {}, "Menu · Race setup has the laps, rivals, weather and steer assist. Settings has the controls and the sound. Escape, or Circle on the controller (B on an Xbox one), brings you back to Play."),
-      el("p", {}, "Whole Valley Realistic · Choose a Free ride start at the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors (ODbL 1.0), USFS & Colorado Parks and Wildlife, for play only."),
-      el("p", {}, "Your pin · In a Free ride, open Map and choose Place pin. Tap the spot, or move the ring to it with the arrow keys or the right stick and choose Pin here. The pink Pin sign then shows the way and how far it is, on the ground and in the air. Move it or take it away on the same map."),
-      el("p", {}, "500 mph races · Each map is designed for 500 mph or Standard, and Play shows which. The box above Race changes it for that map only. In a 500 mph Race or Ring race every snowmobile can reach 500 mph, rivals too. You need no tune and pay no points. The speed builds while you hold the gas on a long, clear stretch, so brake early for the bends. These races have their own best times and leaderboards."),
+      el("p", {}, "Menu · Change course, then choose Free ride or Race. Open More modes for Grand Prix, Ski park and Ride school. Use Back, Escape or Circle (B on Xbox) to go back a page."),
+      el("p", {}, "Map · Drag to pan, pinch or scroll to zoom. Find me returns to your rider. Fit shows the whole course. Open Map key for trail types and Journals for your inventory and logbook. Escape or Circle takes you back one step."),
+      el("p", {}, "Whole Valley Realistic · Use Change start to pick the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors (ODbL 1.0), USFS & Colorado Parks and Wildlife, for play only."),
+      el("p", {}, "Your pin · In a Free ride, open Map and choose Place pin. Tap the spot, or move the ring to it with the arrow keys or the right stick and choose Pin here. The pink Pin sign then shows the way and how far it is, on the ground and in the air. Select the pink distance button to find your pin again. Choose Move pin to change it or Clear pin to remove it."),
+      el("p", {}, "500 mph races · Each map is designed for 500 mph or Standard, and Race setup shows which. The 500 mph box changes it for that course only. In a 500 mph Race or Ring race every snowmobile can reach 500 mph, rivals too. You need no tune and pay no points. The speed builds while you hold the gas on a long, clear stretch, so brake early for the bends. These races have their own best times and leaderboards."),
       el("p", {}, "Power-ups · Ride through one in a race to take it. The white snowball with the red pin gives you three exploding snowballs, thrown as usual, for about 20 seconds. The s'more fills the boost bar and makes your next boost last longer. The golden helmet protects you for 7 seconds, and its glow pulses when it is about to run out. What you hold shows by your speed. Each rider can take one from every row, once a lap."),
       el("p", {}, "Steer assist · In a race on the ground it turns you back in when you are about to leave the trail. A small arrow by your speed shows when. Gas, brake, boost and drift stay yours."),
       el("p", {}, "Skis · Push off, then let the slope carry you. Carve with gentle steering, tuck for speed and brake to skid. Hold Look and push forward or back for a nose or tail press."),
       el("p", {}, "In the air · Tap a direction to spin or flip. Hold for extra turns or press Jump again during a spin to tilt off-axis. Tuck grabs a ski. Look does a shifty. Release before landing. Land forward or switch, then vary your tricks within five seconds to build a combo."),
       el("p", {}, (s.horses ? asHorse : String)("Boost burns the bar. When it is empty, press boost again for overdrive: faster still, but hold it too long and the engine blows your sled to bricks. Deep snow cools it, ice does not. A snowball slows whoever it hits; deep snow packs new ones quickest. In a race the lit yellow gate is the checkpoint you have to pass next, and Tom Collins brings you back when you go too far off the trail. Drifts, tricks, close calls with trees and riding in a rival's wake fill the bar. Land a big jump badly and the snow buries you: press the use button again and again to dig out, while Tom Collins pulls on the rope. In a blizzard follow the lit ropes, blue on your left and amber on your right. The red groomer keeps to the right edge of the trail.")));
     return under("Settings", fullscreenControl(a.device()),
-      part("Controls", ...pickControls(s, a, done), ...pickSplit(s, done), phone(a.device()) ? null : note(s.players === 2 ? "Each rider keeps their own controls when you swap places." : "Choose Split screen on Play to set up a second rider.")),
+      part("Controls", ...pickControls(s, a, done), ...pickSplit(s, done), phone(a.device()) ? null : note(s.players === 2 ? "Each rider keeps their own controls when you swap places." : "Choose Split screen under Play, More modes to set up a second rider.")),
       part("Sound", radio(s, a.radio), audio), part("Help", how, credits));
+  };
+  const pages: Record<Page, () => (HTMLElement | null)[]> = {
+    play, course, start, route, modes, prix: () => under("Grand Prix", ...(a.prix?.page(draw) ?? [])),
+    setup: rules, logbook: () => under("Logbook", a.journals()), settings,
   };
   const draw = () => {
     if (phone(a.device())) s.players = 1;
     const now = document.activeElement, held = now instanceof HTMLElement && root.contains(now) ? now : null;
     root.dataset.track = s.track;
+    root.dataset.page = page;
     root.replaceChildren(el("header", {}, el("h1", {}, "Cabin Racer"), el("nav", { "aria-label": "Menu" }, tab("play", "Play"), el("button", { id: "rider0", click: () => a.rider(0) }, "Riders"), tab("logbook", "Logbook"), tab("settings", "Settings"))),
-      ...(page === "play" ? play() : page === "prix" ? under("Grand Prix", ...(a.prix?.page(draw) ?? [])) : page === "setup" ? rules() : page === "logbook" ? under("Logbook", a.journals()) : settings()).filter(e => e !== null), map);
+      ...pages[page]().filter(e => e !== null));
     if (held) ((held.id && document.getElementById(held.id)) || held).focus();
   };
   if (page === "prix") a.prix?.open();
   draw();
-  // The menu shows no scroll bar, so whatever you unfold comes into view by itself.
+  root.addEventListener("refresh", draw);
   root.addEventListener("toggle", e => { const d = e.target as HTMLDetailsElement; if (d.open) d.scrollIntoView({ block: "nearest" }); }, true);
   refresh = () => { if (root.isConnected) draw(); }; return root;
 }
@@ -607,9 +646,9 @@ export function awardTable(riders: { name: string; run: Run; done: number; befor
     ...awards(riders).map(a => row(a.title, a.stats, two ? a.winners : []))));
 }
 export function results(rows: { name: string; time: number; best: number; points: number; human: boolean; /** Rings flown past, in a ring race. */ missed?: number; checkpoints?: number }[], record: string, words: string[], again: () => void, back: () => void, extra: HTMLElement | null = null) { return el("div", { class: extra ? "sheet honours" : "sheet" }, el("h2", {}, `${rows[0]?.name} takes it`), el("div", { class: "word" }, el("i", { class: "tom" }), el("div", {}, ...words.map(t => el("p", {}, t)))), record ? el("p", { class: "gold" }, record) : null, el("table", {}, el("thead", {}, el("tr", {}, ...["", "Rider", "Time", "Points", rows[0]?.checkpoints !== undefined ? "Gates" : rows[0]?.missed === undefined ? "Best lap" : "Rings missed"].map(t => el("th", {}, t)))), el("tbody", {}, ...rows.map((r, i) => el("tr", { class: r.human ? "you" : "" }, el("td", {}, r.human && !r.time ? "–" : String(i + 1)), el("td", {}, r.name), el("td", {}, r.time ? clock(r.time) : r.human ? "DNF" : r.missed === undefined ? "On the trail" : "In the air"), el("td", {}, String(r.points)), el("td", {}, r.checkpoints !== undefined ? String(r.checkpoints) : r.missed !== undefined ? String(r.missed) : r.best ? clock(r.best) : "–"))))), extra, el("div", { class: "row" }, el("button", { class: "main", id: "again", click: again }, "Race again"), el("button", { class: "back", click: back }, "Menu"))); }
-export function pauseSheet(s: Settings, a: { chart(): void; journals(): HTMLElement; map: HTMLElement; resume(): void; restart: (() => void) | null; end: (() => void) | null; menu(): void; volume(): void; radio(id: string): void; kinds(): Scheme[]; device(): Device; changed(): void; duelXbox?: (player: number) => boolean; /** The map being ridden, when the menu has another one. */ track?: Level["id"] }) {
+export function pauseSheet(s: Settings, a: { chart(from: HTMLElement): void; journals(): HTMLElement; map: HTMLElement; resume(): void; restart: (() => void) | null; end: (() => void) | null; menu(): void; volume(): void; radio(id: string): void; kinds(): Scheme[]; device(): Device; changed(): void; duelXbox?: (player: number) => boolean; /** The map being ridden, when the menu has another one. */ track?: Level["id"] }) {
   const two = a.duelXbox ? 2 : s.players, box = el("div", { class: "opts" }), draw = () => { const active = document.activeElement?.id; const done = () => { a.changed(); draw(); }; box.replaceChildren(...(a.duelXbox ? [helpTable(a.kinds(), FIGHT, a.duelXbox)] : [pickBoom(s, done, a.track)]), ...pickSplit(s, done, two), ...pickControls(s, a, done, two), ...(a.duelXbox ? [] : [...riderAssistToggles(s, done), helpTable(a.kinds())])); if (active) document.getElementById(active)?.focus(); }; draw(); refresh = () => { if (box.isConnected) draw(); };
-  return el("div", { class: "sheet" }, el("h2", {}, "Paused"), el("div", { class: "row" }, el("button", { class: "main back", id: "resume", click: a.resume }, a.duelXbox ? "Keep fighting" : "Keep riding"), a.restart ? el("button", { click: a.restart }, "Start over") : null, a.end ? el("button", { id: "end-race", click: a.end }, "End race") : null, el("button", { click: a.menu }, "Menu")), fullscreenControl(a.device()), a.journals(), el("button", { class: "map-preview", click: a.chart }, a.map, el("span", {}, "Map")), ...volumeControls(s, a.volume), radio(s, a.radio), box);
+  return el("div", { class: "sheet", id: "pause-screen" }, el("h2", {}, "Paused"), el("div", { class: "row" }, el("button", { class: "main back", id: "resume", click: a.resume }, a.duelXbox ? "Keep fighting" : "Keep riding"), a.restart ? el("button", { click: a.restart }, "Start over") : null, a.end ? el("button", { id: "end-race", click: a.end }, "End race") : null, el("button", { click: a.menu }, "Menu")), fullscreenControl(a.device()), a.journals(), mapPreview(a), ...volumeControls(s, a.volume), radio(s, a.radio), box);
 }
 export function duelSheet(rows: { name: string; kills: number }[], winner: number, again: () => void, back: () => void) {
   const order = [winner, 1 - winner];

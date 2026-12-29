@@ -28,11 +28,18 @@ p.setDefaultTimeout(15000); p.on("console", m => { if (m.type() === "error" || m
 const level = process.env.LEVEL ?? "quay", url = new URL(process.env.URL ?? "file://" + encodeURI(`${import.meta.dir}/../Cabin Racer.html`)); url.searchParams.set("scene","1"); url.hash=level; await p.goto(url.href, {timeout:90000}); await p.waitForFunction("window.cabinRacer && !document.getElementById('load')", null, { timeout: 90000 }); console.log("GPU", await p.evaluate("(()=>{const g=document.createElement('canvas').getContext('webgl2');const e=g.getExtension('WEBGL_debug_renderer_info');return g.getParameter(e.UNMASKED_RENDERER_WEBGL)})()"));
 const pic = async (n: string) => { await p.screenshot({ path: `${shots}/${level === "quay" ? "" : level + "-"}${n}.jpg`, type: "jpeg", quality: 84, timeout: 15000 }); }, wait = (ms: number) => p.waitForTimeout(ms), green = async () => { await p.waitForFunction("cabinRacer.sim.mode==='race' && cabinRacer.sim.phase==='run'", null, { timeout: 12000 }); await wait(400); }, state = () => p.evaluate("(()=>{const g=cabinRacer;return JSON.stringify({mode:g.mode,phase:g.sim.phase,t:+g.sim.time.toFixed(1),scale:+g.stage.scale.toFixed(2),calls:g.stage.renderer.info.render.calls,mtri:+(g.stage.renderer.info.render.triangles/1e6).toFixed(2),p:g.players.map(q=>({v:Math.round(Math.hypot(q.sled.vx,q.sled.vz)*2.237),along:Math.round(q.sled.along),laps:q.sled.laps,place:q.sled.place,charge:+q.sled.charge.toFixed(2),foot:q.walker.onFoot,x:+q.sled.x.toFixed(0),z:+q.sled.z.toFixed(0)}))})})()") as Promise<string>;
 const fps = async () => p.evaluate("new Promise(r=>{const t=[];let l=performance.now();const f=n=>{t.push(n-l);l=n;t.length<90?requestAnimationFrame(f):r((t.sort((a,b)=>a-b),`median ${t[45].toFixed(1)} ms, worst tenth ${t[81].toFixed(1)} ms`))};requestAnimationFrame(f)})") as Promise<string>;
-const PAGES: [RegExp, string][] = [[/^(horses|assist[01]|laps|rivals|level|weather|night|boom)-/, "race-setup"], [/^(controls[01]|split|swap|station|song)-/, "lobby-settings"], [/^book-/, "lobby-logbook"]];
+const PAGES: [RegExp, string][] = [
+  [/^(horses|assist[01]|laps|rivals|level|weather|night|boom)-|^fast$/, "race-setup"],
+  [/^track-/, "choose-course"], [/^route-/, "choose-route"], [/^start-/, "choose-start"],
+  [/^(players-|go-(rings|ski|cabin|school|pvp|prix)$)/, "more-modes"],
+  [/^(controls[01]|split|swap|station|song)-/, "lobby-settings"], [/^book-/, "lobby-logbook"],
+];
 const pick = async (id: string) => {
-  const it = p.locator(`#${id}`), page = PAGES.find(([ids]) => ids.test(id))?.[1]; if (!page) return it.click();
+  const it = p.locator(`#${id}`), page = PAGES.find(([ids]) => ids.test(id))?.[1];
+  if (id.startsWith("map-book-") && !await it.isVisible()) await p.click("#map-journals");
+  if (!page) return it.click();
   const tab = p.locator(`.home #${page}`); await tab.or(it).first().waitFor(); if (!await tab.count()) return it.click();
-  await tab.click(); await it.click(); if (page !== "lobby-logbook") await p.click("#lobby-play");
+  await tab.click(); await it.click(); if (page !== "lobby-logbook" && !id.startsWith("go-")) await p.click("#lobby-play");
 };
 const controls = async () => { await p.click("#lobby-settings"); const v = await p.locator("[name=controls0]:checked").getAttribute("value"); await p.click("#lobby-play"); return v; };
 const home = async () => { await p.evaluate("(()=>{const g=cabinRacer;g.pose=null;g.set.riders.forEach(r=>{r.built=true});g.set.met=true;" + (process.env.HORSES ? "g.set.horses=true;" : "") + "delete g.sim.step;g.home()})()"); await wait(300); };
@@ -88,7 +95,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
   /** Tom Collins full length on his stand, riding ahead in the lesson, and the lesson that asks for R1 and R2. */
   async tom() {
     await pick("players-1"); await js("padOn(true)"); await p.click("#go-race"); await wait(500); await bare(true); await js("(()=>{const g=cabinRacer,t=g.world.track,s=g.tom.spot,y=g.height(s.x,s.z)+.95,tx=t.tx[6],tz=t.tz[6];g.sim.count=1e6;g.pose={from:[s.x+tx*9+tz*3,y+3,s.z+tz*9-tx*3],at:[s.x,y+1.6,s.z],fov:34}})()"); await wait(700); await pic("tom-stand"); await js("cabinRacer.pose=null"); await bare(false); await js("cabinRacer.home()"); await wait(300);
-    await p.click("#go-school"); await wait(2500); await pic("tom-lesson"); await js("(()=>{const l=cabinRacer.players[0].lesson;l.at=7})()"); await wait(2500); await pic("tom-ask"); await js("hold(5,1);hold(7,1)"); await wait(150); await js("hold(5,0);hold(7,0)"); await wait(900); await pic("tom-tow"); console.log("called", await js("cabinRacer.players[0].lesson.at+' '+cabinRacer.tom.helping(cabinRacer.players[0].sled)")); await js("padOn(false)");
+    await pick("go-school"); await wait(2500); await pic("tom-lesson"); await js("(()=>{const l=cabinRacer.players[0].lesson;l.at=7})()"); await wait(2500); await pic("tom-ask"); await js("hold(5,1);hold(7,1)"); await wait(150); await js("hold(5,0);hold(7,0)"); await wait(900); await pic("tom-tow"); console.log("called", await js("cabinRacer.players[0].lesson.at+' '+cabinRacer.tom.helping(cabinRacer.players[0].sled)")); await js("padOn(false)");
   },
   /** The buttons as they are drawn: the menu, the pause sheet, the lesson, on foot, and calling with R1 and R2. */
   async caps() {
@@ -174,6 +181,34 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     await p.getByText("I know how to ride",{exact:true}).click();
     await p.waitForSelector("#map-button");
     console.log("Touchpad returned from map and inventory to rider builder, cabin and Tom's greeting");
+  },
+  async mapkeys() {
+    if (phone) return;
+    await js("padOn(false)");
+    await pick("players-2"); await pick("split-rows"); await pick("go-ride");
+    await p.waitForFunction("cabinRacer.controls.kinds.join() === 'keys,keys' && cabinRacer.players.length === 2 && cabinRacer.controls.playing");
+    await p.keyboard.press("m"); await p.waitForSelector("#rider-0-map");
+    await p.keyboard.press("'"); await p.waitForSelector("#rider-1-map");
+    await p.keyboard.press("d"); await p.waitForSelector("#rider-0-inventory.seat-focus");
+    await p.keyboard.press("e"); await p.waitForSelector('.rider-panel[data-seat="0"][data-page="inventory"]');
+    await p.waitForSelector('.rider-panel[data-seat="1"][data-page="map"]');
+    await p.keyboard.press("Space"); await p.waitForSelector("#rider-0-map", { state: "detached" });
+    await p.keyboard.press("m"); await p.waitForSelector("#rider-0-map");
+    const size = p.viewportSize()!;
+    try {
+      await p.setViewportSize({ width: 568, height: 320 });
+      await pic("two-maps-568");
+      for (const i of [0, 1]) {
+        const pane = await p.locator(`.rider-panel[data-seat="${i}"]`).boundingBox();
+        for (const name of level === "real" ? ["pin", "hunt"] : ["pin"]) {
+          const button = await p.locator(`#rider-${i}-${name}`).boundingBox();
+          if (!pane || !button || button.y + button.height > pane.y + pane.height) throw Error(name + " outside rider " + (i + 1));
+        }
+      }
+    } finally { await p.setViewportSize(size); }
+    await p.keyboard.press("Slash"); await p.waitForSelector("#rider-1-map", { state: "detached" });
+    await p.waitForSelector("#rider-0-map");
+    console.log("Each keyboard half opens, navigates and closes its own map");
   },
   async pads() {
     const panel = (i: number, page: string) => `document.querySelectorAll(".hud")[${i}].querySelector('.rider-panel[data-seat="${i}"][data-page="${page}"]')`, shut = (i: number) => `!document.querySelector('.rider-panel[data-seat="${i}"]')`;
@@ -487,7 +522,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     await p.click("#tab-sled"); for (const s of ["Aspen", "Summit", "Comet", "Drifter"]) { await p.click(`#sled-${s}`); await wait(900); await pic(`build-${s}`); } await p.click("#surprise"); await p.click("#tab-rider"); await wait(700); await pic("build-surprise"); for (const f of ["kid", "robot", "bones", "bear"]) { await p.click(`#figure-${f}`); await wait(500); await pic(`figure-${f}`); }
     await p.locator("#own").evaluate(e => { (e as HTMLInputElement).value = "#00ff88"; e.dispatchEvent(new Event("input", { bubbles: true })); }); await p.press("#name", "Enter"); await wait(500); await pic("tom-card"); console.log("card", (await p.locator(".card").innerText()).replaceAll("\n", " | ")); await p.click("#yes"); await wait(900); await pic("school-start"); console.log("school", await state(), await p.evaluate("localStorage.getItem('cabin-racer')"));
   },
-  async school() { await pick("players-1"); await p.click("#go-school"); await wait(300); await p.evaluate("(()=>{window.said=[];const o=document.querySelector('.words');new MutationObserver(()=>said.push(o.textContent)).observe(o,{childList:true,characterData:true,subtree:true})})()"); await p.keyboard.down("w"); await wait(2500); await pic("school-steer"); for (const k of ["a", "d"]) { await p.keyboard.down(k); await wait(600); await p.keyboard.up(k); } await wait(400); await p.keyboard.up("w"); await p.keyboard.down("s"); await wait(1600); await p.keyboard.up("s"); console.log("school", await state(), await p.evaluate("said.join(' | ')")); },
+  async school() { await pick("players-1"); await pick("go-school"); await wait(300); await p.evaluate("(()=>{window.said=[];const o=document.querySelector('.words');new MutationObserver(()=>said.push(o.textContent)).observe(o,{childList:true,characterData:true,subtree:true})})()"); await p.keyboard.down("w"); await wait(2500); await pic("school-steer"); for (const k of ["a", "d"]) { await p.keyboard.down(k); await wait(600); await p.keyboard.up(k); } await wait(400); await p.keyboard.up("w"); await p.keyboard.down("s"); await wait(1600); await p.keyboard.up("s"); console.log("school", await state(), await p.evaluate("said.join(' | ')")); },
   async rescue() { await pick("players-1"); await p.click("#go-race"); await green(); await p.evaluate("(()=>{const g=cabinRacer,s=g.players[0].sled,t=g.world.track;const i=150,k=t.half[i]+9;g.sim.put(s,t.x[i]-t.tz[i]*k,t.z[i]+t.tx[i]*k,Math.atan2(t.tx[i],-t.tz[i]));s.along=i*g.STEP;s.buried=true;g.players[0].chase.reset()})()"); await wait(500); await pic("rescue-stuck"); await p.waitForFunction("cabinRacer.tom.busy"); /* He holds the rope and waits for the digging. */ await js("window.digging=setInterval(()=>cabinRacer.sim.dig(cabinRacer.players[0].sled,.03),60)"); for (const t of [0.95, 1.7, 2.35, 3]) { await p.waitForFunction(`cabinRacer.tom.time>${t}`, null, { polling: "raf" }); await pic(`rescue-${t}`); } await js("clearInterval(window.digging)"); await wait(1500); console.log("rescued", await state(), await p.locator(".words").first().textContent()); },
   async deck() { await pick("players-1"); await p.click("#go-ride"); await wait(400); await bare(true); await pose("[4,c+7.4,-15]", "[4,c+6.2,-4]"); await wait(400); await pic("deck"); await pose("[13,c+7,-9]", "[4,c+6,-4.5]", 30); await wait(400); await pic("deck-side"); await pose("h(-10,-34,4)", "[0,c+6,0]", 44); await wait(400); await pic("deck-far");
     await bare(false); await p.evaluate("(()=>{const g=cabinRacer,w=g.players[0].walker;g.pose=null;g.players[0].sled.parked=true;w.put(4,-6.6,Math.PI,g.cabin.y+5.2)})()"); await wait(700); console.log("deck", await p.locator(".prompt").textContent()); await p.keyboard.press("e", { delay: 80 }); await wait(400); console.log("said", await p.locator(".toast").textContent()); await pic("deck-hello"); },
@@ -505,7 +540,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
   async split() { await pick("players-2"); await p.click("#go-race"); await green(); await p.keyboard.down("w"); await p.keyboard.down("ArrowUp"); await wait(2200); await p.keyboard.down("ShiftLeft"); await p.keyboard.down("ShiftRight"); await wait(900); await pic("split"); console.log("split", await state(), await fps()); await p.keyboard.up("ShiftLeft"); await p.keyboard.up("ShiftRight"); await p.keyboard.down("a"); await p.keyboard.down("ArrowRight"); await wait(700); console.log("steer", await p.evaluate("cabinRacer.players.map(q=>+q.sled.turn.toFixed(2)).join()")); for (const k of ["a", "ArrowRight", "w", "ArrowUp"]) await p.keyboard.up(k); },
   async ride() { await pick("players-1"); await p.click("#go-ride"); await wait(900); await pic("ride-start"); await p.keyboard.down("w"); await wait(2500); await p.keyboard.up("w"); await jump(1); await wait(300); await pic("camp-near"); await p.keyboard.down("w"); await wait(2600); await pic("camp-hit"); await p.keyboard.up("w"); await p.keyboard.down("s"); await wait(1200); await p.keyboard.up("s"); console.log("ride", await state());
     await p.evaluate("(()=>{const g=cabinRacer,q=g.players[0];q.sled.vx=q.sled.vz=0})()"); await p.keyboard.press("e", { delay: 80 }); await wait(500); await pic("on-foot"); console.log("off", await state()); const c = await p.evaluate("(()=>{const g=cabinRacer,c=g.camps[0],i=c.camp.colliders.findIndex(k=>k.kind==='fisher'&&k.r>0),k=c.camp.colliders[i],[x,z]=c.toWorld(k.x+1.8,k.z+1);g.players[0].walker.put(x,z,Math.atan2(k.x-0,0)+1);return i})()"); await wait(900); console.log("fisher", c, await p.locator(".prompt").textContent()); await p.keyboard.press("e", { delay: 80 }); await wait(500); console.log("said", await p.locator(".toast").textContent()); await pic("fisher"); },
-  async cabin() { await pick("players-1"); await p.click("#go-cabin"); await wait(700); await p.click("text=Front door"); await wait(1200); await pic("cabin"); await p.click("text=Pull apart"); await wait(1900); await pic("cabin-apart"); await p.click("text=Pull apart"); await p.click("text=Build it"); await wait(6500); await pic("cabin-build"); await p.locator("input[type=range]").fill(String(83)); await p.click("text=Walk inside"); await wait(700); await pic("walk-porch");
+  async cabin() { await pick("players-1"); await pick("go-cabin"); await wait(700); await p.click("text=Front door"); await wait(1200); await pic("cabin"); await p.click("text=Pull apart"); await wait(1900); await pic("cabin-apart"); await p.click("text=Pull apart"); await p.click("text=Build it"); await wait(6500); await pic("cabin-build"); await p.locator("input[type=range]").fill(String(83)); await p.click("text=Walk inside"); await wait(700); await pic("walk-porch");
     const at = () => p.evaluate("(()=>{const w=cabinRacer.players[0].walker;return [w.x,w.y-cabinRacer.cabin.y,w.z,w.yaw].map(v=>v.toFixed(1)).join()})()"), hold = async (k: string, ms: number) => { await p.keyboard.down(k); await wait(ms); await p.keyboard.up(k); }; console.log("porch", await at()); await pic("walk-stairs"); await hold("w", 1500); console.log("stairs", await at()); await wait(300); await pic("walk-top");
     await p.evaluate("(()=>{const w=cabinRacer.players[0].walker;w.put(-3.2,-5.5,Math.PI,cabinRacer.cabin.y+5.2)})()"); await wait(300); console.log("deck", await at(), await p.locator(".prompt").textContent()); await pic("walk-door"); await hold("w", 550); console.log("in", await at(), await p.locator(".prompt").textContent()); await wait(500); await pic("walk-in"); await hold("a", 580); await wait(500); console.log("room", await at(), await p.locator(".prompt").textContent()); await pic("walk-in2"); await hold("w", 900); console.log("across", await at(), await p.locator(".lap").textContent()); await pic("walk-in3"); },
   async night() { await pick("players-2"); await pick("split-columns"); await pick("night-1"); await wait(500); await pic("night-menu"); await p.click("#go-race"); await green(); await p.keyboard.down("w"); await p.keyboard.down("ArrowUp"); await wait(2400); await pic("night-side"); await p.keyboard.up("w"); await p.keyboard.up("ArrowUp"); await home(); await pick("split-rows"); await pick("night-0"); await pick("players-1"); },
@@ -702,7 +737,6 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
   async routes() {
     if (level!=="real") throw Error("Use LEVEL=real");
     for (const route of ["circuit","road","trail"]) {
-      await p.waitForSelector("#route-"+route);
       await pick("route-"+route);
       await pick("rivals-3");
       await pick("weather-fair");
@@ -745,8 +779,8 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
       return {surface:w.beds.length,houses:w.houses.length,moose:g.calves.spots.length,maxTexture:r.capabilities.maxTextureSize,trees:w.trees.n}
     })()`));
     await p.keyboard.press("m");
-    await p.getByRole("button",{name:"Lake & cabin"}).click(); await pic("atlas-lake");
-    await pick("map-fit"); await p.getByRole("button",{name:"Hahns Peak",exact:true}).last().click();
+    await pick("map-key"); await p.getByRole("button",{name:"Lake & cabin"}).click(); await pic("atlas-lake");
+    await pick("map-fit"); await pick("map-key"); await p.getByRole("button",{name:"Hahns Peak",exact:true}).last().click();
     await pic("atlas-peak"); await pick("close-map");
     await bare(true);
     const views = [
@@ -792,7 +826,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     await wait(400); await pic(phone ? "chart-phone-menu" : "chart-menu");
     for (const page of ["race-setup", "lobby-logbook", "lobby-settings", "lobby-play"]) {
       await p.click(`#${page}`);
-      if (await js("(()=>{const map=document.querySelector('.home .map-preview'),m=map.getBoundingClientRect();return [...document.querySelectorAll('.home :is(h1,h2,button,label,summary,section)')].some(e=>{const a=e.getBoundingClientRect();return e!==map&&a.width&&a.left<m.right&&a.right>m.left&&a.top<m.bottom&&a.bottom>m.top})})()")) throw Error("Map covers part of " + page);
+      if (await js("(()=>{const map=document.querySelector('.home .map-preview'),m=map.getBoundingClientRect();return [...document.querySelectorAll('.home :is(h1,h2,button,label,summary,section)')].some(e=>{const a=e.getBoundingClientRect();return !map.contains(e)&&!e.contains(map)&&a.width&&a.left<m.right&&a.right>m.left&&a.top<m.bottom&&a.bottom>m.top})})()")) throw Error("Map covers part of " + page);
     }
     await p.locator(".map-preview").click(); await check(true);
     await pick("map-plus");
@@ -801,7 +835,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     await pick("map-book-3"); await p.getByText(/of [0-9]+ earned/).waitFor(); await pic("milestones");
     await p.locator(".logbook .back").click(); await pick("map-book-0");
     await p.getByText("Hand saw", {exact: true}).waitFor(); await pic("belongings");
-    await p.locator(".logbook .back").click(); await pick("close-map"); await check(false);
+    await p.locator(".logbook .back").click(); await p.locator(".map-drawer .back").click(); await pick("close-map"); await check(false);
     if (!phone) await pick("players-1"); await p.click("#go-ride"); await wait(750);
     if (phone) await p.locator("#map-button").tap(); else await p.keyboard.press("m");
     await check(true); const t = await js("cabinRacer.sim.time"); await wait(300);
@@ -868,7 +902,7 @@ const scenes: Record<string, (p: Page) => Promise<void>> = {
     await p.waitForFunction("cabinRacer.sim.course && cabinRacer.players.every(p=>p.sled.ring===0 && !p.sled.done)");
   },
   async rings() {
-    await js("padOn(true)"); for (const two of [false, true]) { await pick(two ? "players-2" : "players-1"); await wait(200); await p.click("#go-rings"); await wait(1500); await pic(`rings-grid${two ? "-2" : ""}`); await green(); await js("hold(7,1);hold(0,1)"); await wait(700); await pic(`rings-off${two ? "-2" : ""}`);
+    await js("padOn(true)"); for (const two of [false, true]) { await pick(two ? "players-2" : "players-1"); await wait(200); await pick("go-rings"); await wait(1500); await pic(`rings-grid${two ? "-2" : ""}`); await green(); await js("hold(7,1);hold(0,1)"); await wait(700); await pic(`rings-off${two ? "-2" : ""}`);
       await js(`(()=>{const g=cabinRacer,s=g.players[0].sled;window.fly1=()=>{const c=g.sim.course,r=c.rings[s.ring%c.rings.length],f=s.flight;if(!f)return;const dx=r.x-s.x,dy=r.y-s.y,dz=r.z-s.z,d=Math.hypot(dx,dz);let a=Math.atan2(dx,-dz)-s.yaw;a=Math.atan2(Math.sin(a),Math.cos(a));tilt(0,Math.max(-1,Math.min(1,a*2.2)));tilt(1,Math.max(-1,Math.min(1,(Math.atan2(dy,d)-f.pitch)*3)))};window.pilot=setInterval(fly1,16)})()`);
       for (let i = 0; i < 5; i++) { await wait(two ? 1500 : 5000); await pic(`rings-${two ? "two" : "fly"}-${i}`); console.log(await js("(()=>{const g=cabinRacer,s=g.players[0].sled;return `ring ${s.ring} of ${g.sim.course.rings.length}, ${Math.round(s.flight?.v??0)} m/s, ${Math.round(s.y-g.height(s.x,s.z))} m up, others ${g.sim.sleds.slice(0,4).map(q=>q.ring)}`})()"), await fps()); }
       if (!two) { await js("clearInterval(pilot);tilt(0,0);tilt(1,-1)"); await wait(2500); await pic("rings-crash"); await wait(3000); await pic("rings-back"); console.log("after the crash", await js("cabinRacer.players[0].sled.ring"), await js("!!cabinRacer.players[0].sled.flight")); await js("tilt(1,0)"); await js("(()=>{const g=cabinRacer,s=g.players[0].sled;s.ring=g.sim.course.rings.length-2;const r=g.sim.course.rings[s.ring];s.x=r.x-r.nx*60;s.y=r.y-r.ny*60;s.z=r.z-r.nz*60;s.yaw=Math.atan2(r.nx,-r.nz);window.pilot=setInterval(fly1,16)})()"); await wait(9000); await pic("rings-finish"); console.log("end", await js("cabinRacer.sim.phase"), await js("cabinRacer.players[0].sled.done")); }

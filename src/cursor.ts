@@ -28,6 +28,15 @@ export function slide(e: HTMLElement | null, x: number): boolean {
   if (x > 0) e.stepUp(2); else e.stepDown(2);
   e.dispatchEvent(new Event("input", { bubbles: true })); return true;
 }
+export const canMoveFocus = (e: HTMLElement, x: number) => e.matches(PICK) && !(e instanceof HTMLInputElement && (e.type === "text" || (x !== 0 && /^(range|radio)$/.test(e.type))));
+export function cycleTabFocus(root: HTMLElement, by: 1 | -1) {
+  const all = [...root.querySelectorAll<HTMLElement>(`${PICK}, a[href], .map-paper, .book-body`)].filter(visible), was = document.activeElement;
+  let i = all.findIndex(e => e === was); if (i < 0 && by < 0) i = 0;
+  for (let n = 0; n < all.length; n++) {
+    i = (i + by + all.length) % all.length; all[i].focus();
+    if (document.activeElement === all[i]) return;
+  }
+}
 export function press(e: HTMLElement) {
   if (e instanceof HTMLInputElement && e.type === "text") e.dispatchEvent(new Event("padtype", { bubbles: true })); else e.click();
 }

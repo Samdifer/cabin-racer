@@ -164,8 +164,8 @@ export function inventory({ book, set, photo, carried, online }: Bag, shelf: She
 }
 
 export function logButtons(book: Logbook, set: Settings, map: Pick<Map2, "chart">, photo: Portrait, carried: (i: number) => Loadout | null, online?: Online | null) {
-  const open = (tab: number) => {
-    const ui = document.getElementById("ui")!, prior = document.activeElement;
+  const open = (tab: number, prior: EventTarget | null) => {
+    const ui = document.getElementById("ui")!;
     const panel = el("section", { class: "sheet logbook", role: "dialog", "aria-label": "Rider logbook", "aria-modal": "true" });
     const close = () => { panel.remove(); if (prior instanceof HTMLElement) prior.focus({ preventScroll: true }); };
     let track = set.track, fast = fastRace(set), route = "", order: "time" | "points" = "time";
@@ -258,5 +258,5 @@ export function logButtons(book: Logbook, set: Settings, map: Pick<Map2, "chart"
     function jobs(body: HTMLElement) { jobBoard(book, work, body, redraw, jobRiders(set, work, redraw)); }
     ui.append(panel); redraw("tab-"+tab);
   };
-  return el("div",{class:"row journal"},...tabs.map((t,i) => el("button",{ id:"book-"+i,click:()=>open(i) },t)));
+  return el("div",{class:"row journal"},...tabs.map((t,i) => el("button",{ id:"book-"+i,click:e=>open(i, e.currentTarget) },t)));
 }

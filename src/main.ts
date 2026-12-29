@@ -174,8 +174,12 @@ function selectTrack(id: string) {
 }
 window.addEventListener("hashchange", () => {
   const id = levelOf(location.hash.slice(1)).id;
-  const choice = document.getElementById("track-" + id);
-  if (choice) choice.click(); else if (id !== saved.settings.track) location.reload();
+  const home = ui.querySelector<HTMLElement>(".home");
+  if (!home) { if (id !== saved.settings.track) location.reload(); return; }
+  if (atlas) chart();
+  if (home.dataset.page !== "play" && home.dataset.page !== "course") home.querySelector<HTMLElement>("#lobby-play")?.click();
+  selectTrack(id);
+  home.dispatchEvent(new Event("refresh"));
 });
 function showMenu(enter: (intent: Intent) => void, page?: Page) {
   const click = () => { wake(); audio.cue("click"); };
@@ -941,18 +945,18 @@ function openMap(i?: number, first?: MapPage) {
   }, p.hud.root);
 }
 /** Unfold the big map over the ride, or fold it up again. */
-function chart() {
+function chart(trigger?: HTMLElement) {
   if (atlas) { atlas.querySelector<HTMLElement>(".back")?.click(); return; }
   ui.querySelector<HTMLElement>(".logbook .back")?.click();
   if (duo || ui.querySelector("#board") || (mode === "menu" && !ui.querySelector(".home") && !sheet)) return;
-  const back = document.activeElement, riding = controls.playing, wasPaused = paused;
+  const back = trigger ?? document.activeElement, riding = controls.playing, wasPaused = paused;
   const origin = document.createComment("map");
   const whole = mode === "menu" ? postcards.whole : map.whole;
   if (mode!=="menu") map.full(players.length ? undefined : [], undefined, undefined, []);
   whole.replaceWith(origin);
   const close = () => {
     ui.querySelector<HTMLElement>(".logbook .back")?.click();
-    unpin();
+    dispose();
     whole.style.removeProperty("width"); whole.style.removeProperty("height");
     origin.replaceWith(whole);
     atlas?.remove(); atlas = null;
@@ -964,43 +968,82 @@ function chart() {
     audio.cue("click");
   };
   const exit = el("button", { class: "back main", id: "close-map", click: close }, "Close map");
+  function drawer(id: string, label: string, body: HTMLElement) {
+    const back = el("button", { class: "back", click: () => {
+      shade.remove();
+      button.focus({ preventScroll: true });
+    } }, "Back to map");
+    const card = el("section", { class: "sheet map-drawer", role: "dialog", "aria-label": label, "aria-modal": "true" },
+      el("div", { class: "map-heading" }, back, el("strong", {}, label)), body);
+    const shade = el("div", { class: "map-shade", click: e => { if (e.target === shade) back.click(); } }, card);
+    const button = el("button", { id, "aria-haspopup": "dialog", click: () => {
+      atlas?.append(shade);
+      (body.querySelector("button") ?? back).focus();
+    } }, label);
+    return button;
+  }
   const tabs = journals();
   tabs.querySelectorAll("button").forEach(b => b.id = "map-" + b.id);
-  const real = (mode==="menu" ? set.track : level.id)==="real";
+  tabs.id = "map-journal-list";
+  const books = drawer("map-journals", "Journals", tabs);
+  const preview = mode === "menu";
+  const course = preview ? (ui.querySelector('.home[data-page="prix"]') && nextLeg ? courseOf(nextLeg) : set.track === "real" ? realistic(set.route) : levelOf(set.track)) : level;
+  const real = !!course.route;
   let areas: ReturnType<typeof huntMap> | undefined;
   const onMap = mode === "ride" && players.length === 1 ? players[0] : undefined;
   const at = () => players[0].walker.onFoot ? players[0].walker : players[0].sled;
-  const { paper, frame, larger, smaller, fit, zoom, show, pad, unpin } = mapPaper(whole,
-    () => mode === "menu" ? postcards.bounds : map.bounds, "map-",
-    k => { atlas?.classList.toggle("expanded", k > 1); areas?.zoomed(k); }, real, mode === "ride" ? players : [], at);
-  const stops = real ? destinations("map-", show, onMap) : undefined;
+  const { paper, frame, ruler, larger, smaller, fit, find, pinTools, zoom, show, pad, dispose } = mapPaper(whole,
+    () => preview ? postcards.bounds : map.bounds, "map-", {
+      trails: real, riders: mode === "ride" ? players : [], from: !preview && players.length === 1 ? at : undefined,
+      zoomed: k => areas?.zoomed(k),
+    });
+  const stops = real ? destinations("map-", show, onMap, onMap ? at : undefined) : undefined;
   const hunting = onMap && huntingFor(onMap);
   if (stops && hunting) areas = huntMap({
     id: "map-", hunting, group: stops.group, pack: () => logbook.packs[0], at, whole,
     bounds: () => map.bounds, chart: { paper, zoom, show },
     layer: active => map.full(undefined, undefined, undefined, [], active),
   });
-  const region=(name:string,x:number,z:number,k:number)=>el("button",{click:()=>show(x,z,k)},name);
-  const key=real ? el("aside",{class:"map-key"},
-    el("h3",{},"Steamboat Lake"),el("b",{},ROUTES[mode === "menu" ? set.route : level.route ?? set.route]),
-    el("div",{},el("i",{class:"course-key"}),"Selected race"),
-    el("div",{},el("i",{class:"trail-key"}),"Game trail"),
-    el("div",{},el("i",{class:"road-key"}),"Road"),
-    el("div",{},el("i",{class:"lift-key"}),"Chairlift"),
+  const region = (name: string, x: number, z: number, k: number) => el("button", { click: () => {
+    atlas?.querySelector<HTMLElement>(".map-drawer .back")?.click();
+    show(x, z, k);
+  } }, name);
+  const key = course.route ? drawer("map-key", "Map key", el("div", { class: "map-key-card" },
+    el("div", {}, el("i", { class: "course-key" }), ROUTES[course.route]),
+    el("div", {}, el("i", { class: "trail-key" }), "Game trail"),
+    el("div", {}, el("i", { class: "road-key" }), "Road"),
+    el("div", {}, el("i", { class: "lift-key" }), "Chairlift"),
     ...trailKeys("label"),
-    region("Lake & cabin",1200,-1380,3.5),region("Hahns Peak",3600,-4810,4),
-    el("small",{},"Resort and summit trails added for play.")) : null;
+    region("Lake & cabin", 1200, -1380, 3.5), region("Hahns Peak", 3600, -4810, 4),
+    el("small", {}, "Resort and summit trails added for play."))) : null;
   atlas = el("div", { id: "map-screen", class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "Map" },
-    el("div", { class: "map-tools" }, exit, tabs),frame,key,
-    el("div",{class:"map-nav"},smaller,fit,larger,
-      stops?.group ?? null,
-      key ? el("span",{class:"map-caption"},"Orange · race   /   Teal · trail   /   Purple · lifts") : null,
-      ...[false,true].map(box => el("span",{class:`map-pad ${box ? "xb" : "ps"}`},...rich("pad",mapKeys(box, mode === "ride" && players.length === 1))))));
+    el("div", { class: "map-tools" }, exit, el("span", { class: "map-course" }, course.name), el("span", { class: "map-north", "aria-label": "North is up" }, "↑ N"), ruler, key, books),
+    frame,
+    el("div", { class: "map-nav" },
+      el("div", { class: "map-zoom", role: "group", "aria-label": "Map view" }, smaller, fit, larger, find), pinTools),
+    stops?.group ?? null,
+    ...[false, true].map(box => el("span", { class: `map-pad ${box ? "xb" : "ps"}` }, ...rich("pad", mapKeys(box, !!pinTools)))));
   paused = true; controls.playing = false; controls.clear(); controls.chartOpen({ root: atlas, ...pad }); if (riding) audio.pause(true);
-  ui.append(atlas); zoom(1); exit.focus({ preventScroll: true }); audio.cue("click");
+  ui.append(atlas);
+  if (onMap && real && find) find.click();
+  else zoom(1);
+  exit.focus({ preventScroll: true }); audio.cue("click");
 }
 function pause() {
-  const typing = ui.querySelector<HTMLElement>("#board .back, .logbook .back"); if (typing) return typing.click(); if (atlas) return chart(); if (mode === "menu") return ui.querySelector<HTMLElement>(".home .back")?.click(); if (duo) return; if (mode === "cabin" || mode === "build") return home(); if (paused) return resume(); if (sheet) return; shut(); audio.cue("pause", .6); map.full(); ui.querySelector(".tune")?.remove(); paused = true; controls.playing = false; audio.pause(true);
+  const top = ui.querySelector<HTMLElement>("#board .back, .logbook .back");
+  if (top) return top.click();
+  if (atlas) {
+    const action = atlas.querySelector<HTMLElement>(".map-drawer .back") ??
+      (atlas.querySelector(".placing") ? atlas.querySelector<HTMLElement>("#map-unpin") : atlas.querySelector<HTMLElement>('#map-hunt[aria-expanded="true"]'));
+    if (action) { action.click(); return; }
+    return chart();
+  }
+  if (mode === "menu") return ui.querySelector<HTMLElement>(".home .back")?.click();
+  if (duo) return;
+  if (mode === "cabin" || mode === "build") return home();
+  if (paused) return resume();
+  if (sheet) return;
+  shut(); audio.cue("pause", .6); map.full(); ui.querySelector(".tune")?.remove(); paused = true; controls.playing = false; audio.pause(true);
   sheet = pauseSheet(set, { track: level.id, journals, chart, map: map.whole, kinds, device: () => controls.device(), changed: () => { arm(); save(saved); audio.cue("click"); layout(); }, resume, duelXbox: mode === "pvp" ? i => xbox(controls.padOf(i)) : undefined, restart: mode === "pvp" ? () => start("pvp") : mode === "race" || mode === "school" ? () => start(mode === "school" ? "school" : sim.course ? "rings" : "race") : parkStart ? () => start("ski") : null, end: sim.unfinished ? () => { resume(); sim.end(); finish(); } : null, menu: home, radio: station, volume: () => { audio.volume(set.sound, set.music); save(saved); } }); ui.append(sheet); sheet.querySelector<HTMLElement>("#resume")?.focus();
 }
 
@@ -1044,7 +1087,7 @@ function nearby(p: Player, i: number): { text: string; act: () => void } | null 
         p.trip = nextStop(logbook.packs[i], w);
       logbook.save();
       audio.cue("pickup", .7, pan(i));
-      say(i, pickup === "rifle" ? "Bob’s rifle · Equip or put away in Map → Inventory" :
+      say(i, pickup === "rifle" ? (live() ? "Bob’s rifle · Map → Inventory" : "Bob’s rifle · Map → Journals → Inventory") :
         set.horses ? "Guns and missiles unlocked for your snowmobile" : "Sled guns and missiles on · Switch off in Inventory", "warm");
     },
   };
