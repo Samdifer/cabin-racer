@@ -52,6 +52,7 @@ export const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 1
 export const cap = (kind: Scheme, name: string, text = "") => el("kbd", { class: `cap ${kind}`, "data-name": name, role: "img", "aria-label": kind === "pad" && /^[LR]$/.test(name) ? `${name === "L" ? "Left" : "Right"} stick` : name }, kind === "touch" ? text : /^(Triangle|Circle|Cross|Square)$/.test(name) && kind === "pad" ? null : name.match(/\((.)\)/)?.[1] ?? name);
 /** A line of text with the buttons drawn where it names them in [brackets]. */
 export const rich = (kind: Scheme, text: string) => text.split(/\[([^\]]+)\]/).map((t, i) => (i % 2 && kind !== "touch" ? cap(kind, t) : t));
+export const ACTION_GAP = "     ";
 /** The readouts over one player's picture. */
 export class Hud {
   readonly root: HTMLElement; private e: Record<string, HTMLElement> = {}; private old: Record<string, string> = {}; private toastAt = 0; private sign!: HTMLElement; private flag!: HTMLElement; private compass!: HTMLElement; private turned = NaN; private pit!: HTMLElement; private lens!: HTMLElement; private can!: HTMLElement; private life!: HTMLElement; private aim!: HTMLElement; private scope!: HTMLElement; private rival!: HTMLElement; private quiet = 0; private stock = {} as Record<PowerKind, HTMLElement>; private peak = { pin: 0, gold: 0 }; readonly map: HTMLCanvasElement; readonly player: 1 | 2;
@@ -67,7 +68,17 @@ export class Hud {
   tag = "Tuned · 500 mph";
   /** How things are called: on horses nobody speaks of sleds. */ word: (t: string) => string = String;
   /** What this player plays with, so that buttons are drawn as they look there. */ kind: Scheme = "keys";
-  set(k: string, v: string) { const now = v.includes("[") ? this.kind + v : v; if (this.old[k] !== now) { if (k === "prompt" || k === "time" || k === "points") this.pane = ""; this.old[k] = now; this.e[k].replaceChildren(...rich(this.kind, this.word(v))); } }
+  set(k: string, v: string) {
+    const now = v.includes("[") ? this.kind + v : v;
+    if (this.old[k] === now) return;
+    if (k === "prompt" || k === "time" || k === "points") this.pane = "";
+    this.old[k] = now;
+    const text = this.word(v);
+    if (k === "prompt" && text.includes(ACTION_GAP)) {
+      this.e[k].replaceChildren(...text.split(ACTION_GAP).flatMap((action, i) =>
+        [i ? ACTION_GAP : "", el("span", { class: "prompt-action" }, ...rich(this.kind, action))]));
+    } else this.e[k].replaceChildren(...rich(this.kind, text));
+  }
   private aimed = ""; private featAt = 0;
   goal(g: Goal, before: number) { const now = `${g.kind} ${g.value} ${g.streak} ${g.closed} ${g.won}`; if (now === this.aimed) return; this.aimed = now; this.pane = ""; this.set("goal", goalText(g, before)); this.e.goal.classList.toggle("won", g.won); }
   feat(text: string, now: number) { this.pane = ""; this.featAt = now + 3; this.set("feat", text); }
@@ -335,11 +346,33 @@ export class Map2 {
     } else if (this.network && route && route!==this.route) {
       c.drawImage(this.network,0,0); this.highlight(c,route);
     } else c.drawImage(b,0,0);
-    const s = route ? b.height / MAP_LABEL_UNITS : this.big ? b.width / 460 : 0.6, on = (d: Dot) => { c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT); c.scale(s, s); drawDot(c, 0, 0, d); c.restore(); };
-    if (hunting) {
-      for (const d of dots) if (d.player) on(d);
-      return;
-    }
+    const s = route ? b.height / MAP_LABEL_UNITS : this.big ? b.width / 460 : 0.6;
+    const on = (d: Dot, dx = 0, dy = 0) => {
+      c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT);
+      c.scale(s, s);
+      if (dx || dy) {
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(dx, dy);
+        c.lineWidth = 4; c.strokeStyle = "#0e1826"; c.stroke();
+        c.beginPath(); c.arc(0, 0, 2.5, 0, 2 * Math.PI); c.fillStyle = "#fff"; c.fill();
+      }
+      drawDot(c, dx, dy, d); c.restore();
+    };
+    const riders = () => {
+      const [one, two] = dots.filter(d => d.player);
+      if (!one) return;
+      if (!two) return on(one);
+      const unit = DOT * s, dx = (two.x - one.x) / unit, dy = (two.z - one.z) / unit;
+      const distance = Math.hypot(dx, dy), gap = Math.max(reach(one) + two.r, reach(two) + one.r) + 2.5;
+      if (distance >= gap) { on(one); on(two); return; }
+      const halfX = distance ? dx * gap / (2 * distance) : gap / 2, halfY = distance ? dy * gap / (2 * distance) : 0;
+      const margin = Math.max(one.r, two.r) + 2.5;
+      const x = (one.x - this.x0) / unit, y = (one.z - this.z0) / unit;
+      const midX = clamp(x + dx / 2, margin + Math.abs(halfX), b.width / s - margin - Math.abs(halfX));
+      const midY = clamp(y + dy / 2, margin + Math.abs(halfY), b.height / s - margin - Math.abs(halfY));
+      on(one, midX - x - halfX, midY - y - halfY);
+      on(two, midX - x - dx + halfX, midY - y - dy + halfY);
+    };
+    if (hunting) return riders();
     for (const d of [...dots.filter(d => !d.player), ...this.signs]) on(d);
     const labels: { x:number; y:number; half:number }[] = [];
     const clear = (X: number, half: number, base: number, ways: number[]) => ways.map(dy => base + dy*s).find(y =>
@@ -387,7 +420,7 @@ export class Map2 {
       }
     }
     for (const { pin } of pins) if (pin) on({ ...pin, color: PIN, r: 10, pin: true });
-    for (const d of dots) if (d.player) on(d);
+    riders();
   }
   /** Dots that are too far away for the picture are left out; one that you must be able to find stays on the rim, with `keep`. */
   draw(dots: Dot[], maps: Pick<Hud, "player" | "map">[]) {

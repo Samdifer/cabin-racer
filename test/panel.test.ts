@@ -5,7 +5,7 @@ import { DRINK, drinkCocoa, Logbook, markBreed } from "../src/logbook";
 import { riderPanel } from "../src/panel";
 import type { Destination } from "../src/real";
 import { STARTERS } from "../src/rider";
-import { type Dot, Hud, Map2, type Pinned, type Settings } from "../src/ui";
+import { ACTION_GAP, type Dot, Hud, Map2, type Pinned, type Settings } from "../src/ui";
 import type { World } from "../src/world";
 import { PerspectiveCamera } from "three";
 import { mark } from "../src/spots";
@@ -288,4 +288,50 @@ test("the horse page lists only the breeds this rider marked, also when one is m
   for (const p of open) { p.get("guide")!.click(); p.get("animal-4")!.click(); p.p.tick(10); } const done = () => open.map(p => p.root.querySelectorAll(".done").map(e => e.kids[0]));
   expect(done()).toEqual([["✓ Paint horse"], []]); markBreed(g.book.packs[1], "draft", { track: "valley", x: 1, z: 2 }); for (const p of open) p.p.tick(20);
   expect(done()).toEqual([["✓ Paint horse"], ["✓ Draft horse"]]); expect(open[1].root.textContent).toContain("1 of 4"); expect(g.book.finds).toEqual([]);
+});
+
+test("the two numbers stay legible at one fishing hole without moving either rider", () => {
+  const world = { level: {}, track: { x: [100], z: [0] }, cols: 460, rows: 460, cell: 8.2, x0: 0, z0: 0, roads: [], houses: [] } as unknown as World;
+  const map = new Map2(world);
+  const riders: Dot[] = ([1, 2] as const).map(player => ({ player, x: 1640, z: 1640, color: "#fff", r: 11 }));
+  const view = (player: 1 | 2, hunt = false) => {
+    const labels = new Map<string, number[]>(), stack: number[][] = [];
+    let at = [0, 0];
+    const draw = {
+      save() { stack.push(at); }, restore() { at = stack.pop()!; },
+      translate(x: number, y: number) { at = [at[0] + x, at[1] + y]; },
+      measureText: () => ({ width: 1 }),
+      fillText(t: string) { if (t === "1" || t === "2") labels.set(t, at); },
+    };
+    const ctx = new Proxy(draw, { get: (o, k) => Reflect.get(o, k) ?? (() => {}) });
+    map.draw(riders, []);
+    map.live(player, { getContext: () => ctx } as unknown as HTMLCanvasElement, hunt);
+    return [labels.get("1")!, labels.get("2")!];
+  };
+  for (const seat of [1, 2] as const) {
+    const [a, b] = view(seat);
+    expect(b[0] - a[0]).toBeGreaterThanOrEqual(27);
+    expect((a[0] + b[0]) / 2).toBeCloseTo(200);
+    expect(view(seat, true)).toEqual([a, b]);
+  }
+  expect(riders.map(r => [r.x, r.z])).toEqual([[1640, 1640], [1640, 1640]]);
+  riders[1].z += 820;
+  const [one, two] = view(1);
+  expect(one[1]).toBeCloseTo(200); expect(two[1]).toBeCloseTo(300);
+  riders[0].x = riders[1].x = 0;
+  riders[0].z = riders[1].z = 0;
+  for (const [x, y] of view(2)) { expect(x).toBeGreaterThanOrEqual(13.5); expect(y).toBeGreaterThanOrEqual(13.5); }
+});
+
+test("each control stays with its own action when fishing instructions wrap", () => {
+  const hud = new Hud("Ann", () => {}, 1), panel = hud.root as unknown as Bit;
+  hud.kind = "pad";
+  hud.prompt(["[Triangle]  Fish", "[Square]  Put on skis", "[L2]  Binoculars", "[R1] + [R2]  Call your sled"].join(ACTION_GAP));
+  const actions = panel.querySelectorAll(".prompt-action");
+  expect(actions).toHaveLength(4);
+  expect(actions[1].textContent).toContain("Put on skis");
+  expect(actions[3].textContent).toContain("Call your sled");
+  expect(actions[3].querySelectorAll(".cap").map(k => k.attrs.get("data-name"))).toEqual(["R1", "R2"]);
+  hud.prompt("");
+  expect(panel.querySelectorAll(".prompt-action")).toHaveLength(0);
 });
