@@ -219,7 +219,6 @@ async function setupScene(p: Page, name: SceneName, runIdx: number) {
           night: boolean;
           weather: string;
           horses: boolean;
-          split: string;
         };
         start: (m: string) => void;
         stage: { scale: number; detail: number };
@@ -252,7 +251,6 @@ async function setupScene(p: Page, name: SceneName, runIdx: number) {
     g.set.night = scene === "night";
     g.set.weather = scene === "blizzard" || scene === "both" ? "blizzard" : "fair";
     g.set.horses = scene === "rainbow" || scene === "rainbow2";
-    g.set.split = "rows";
 
     // Pin target scale (1.5x cap) during measurement so adaptive resolution doesn't mask GPU cost.
     const targetScale = Math.min(devicePixelRatio, 1.5);

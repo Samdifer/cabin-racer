@@ -19,7 +19,7 @@ test("a preset race leaves the chosen settings alone, but shares the sound and t
   expect(s).toMatchObject({ track: "lake", players: 1, laps: 1, rivals: 3, level: 3, night: false, weather: "fair", horses: false, steerAssist: [true, false] });
   expect(tierOf(s.level).name).toBe("Extra Easy"); expect(fastRace(s)).toBe(false);
   expect(s.riders[0]).toEqual({ ...mine.riders[0], sled: "Aspen" });
-  s.riders[0].name = "Other"; s.steerAssist[0] = false; s.boom.push("lake"); s.split = "columns";
+  s.riders[0].name = "Other"; s.steerAssist[0] = false; s.boom.push("lake"); s.split = "rows";
   expect(mine).toEqual(before); expect(detached(mine, QUICK).steerAssist).toEqual([true, false]);
   s.sound = 0.25; s.music = 0; s.controls[0] = "pad"; expect([mine.sound, mine.music, mine.controls[0]]).toEqual([0.25, 0, "pad"]);
   mine.sound = 0.5; expect(s.sound).toBe(0.5); expect(JSON.parse(JSON.stringify(s)).sound).toBe(0.5);
