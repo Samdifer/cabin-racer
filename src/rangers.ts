@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import type { Fx } from "./fx";
 import type { Kit } from "./kit";
 import { plastic } from "./light";
@@ -25,9 +25,8 @@ export const BASE = [3.1, 10].map(z => ({ sled: { x: -20, z, yaw: -Math.PI / 2 }
 
 const RANGER: Look = { ...ERIC, face: "shades", extra: "none" }, MEDIC: Look = { ...ERIC, hat: "beanie", face: "smile", outfit: "snowsuit", extra: "none", hatColor: 0xb3202c, coat: 0xb3202c, accent: 0x2c5a34, legs: 0x2c5a34, skin: 0xc68642 };
 const GREEN = 0x2c5a34, AMBER = 0xf2a900, RED = 0xb3202c, WHITE = 0xf4f8ff, STEEL = 0x8b929b, BLACK = 0x23262c;
-const WALKER_SCALE = 0.7;
-const TOW_LENGTH = 6.9, PICKUP_OFFSET = 2.6, APPROACH_DISTANCE = 44, DEPARTURE_DISTANCE = 30, RETURN_DISTANCE = 34;
-const FOOT_OFFSET = 1.35, BED_HEIGHT = 0.78;
+const TOW_LENGTH = 6.9 * STANDING, PICKUP_OFFSET = 2.6, APPROACH_DISTANCE = 44, DEPARTURE_DISTANCE = 30, RETURN_DISTANCE = 34;
+const FOOT_OFFSET = 1, BED_HEIGHT = 0.78 * STANDING;
 
 interface Lane { x: number; z: number; yaw: number; side: 1 | -1 }
 interface Call { human: number; patient: Walker; age: number; scene: Lane; home: Lane; startPosition: THREE.Vector3; startRotation: THREE.Quaternion; snow: number }
@@ -69,7 +68,8 @@ export class Rangers {
     const extra = rangerKit(), lamps = [-0.5, 0.5].map(beacon), bed = toboggan(), belt = safetyStraps(), body = person(MEDIC, "stand"), sign = badge();
     this.units = [0, 1].map(() => {
       const group = new THREE.Group(), sled = new THREE.Group(), tow = new THREE.Group(), medic = new THREE.Group(), straps = mesh(belt);
-      sled.add(...mount(kit, "Drifter", GREEN, AMBER, RANGER).all, mesh(extra), ...lamps.map((g, k) => mesh(g, this.lights[k]))); tow.add(mesh(bed), straps); medic.add(mesh(body), mesh(sign)); medic.scale.setScalar(WALKER_SCALE);
+      sled.add(...mount(kit, "Drifter", GREEN, AMBER, RANGER).all, mesh(extra), ...lamps.map((g, k) => mesh(g, this.lights[k]))); tow.add(mesh(bed), straps); medic.add(mesh(body), mesh(sign)); medic.scale.setScalar(STANDING);
+      sled.scale.setScalar(STANDING); tow.scale.setScalar(STANDING);
       sled.name = "ranger"; tow.name = "toboggan"; medic.name = "medic"; group.add(sled, tow, medic); group.visible = false; this.group.add(group); return { group, sled, toboggan: tow, straps, medic, call: null };
     });
   }
@@ -84,7 +84,7 @@ export class Rangers {
   /** What the Rangers are doing for this player: the phase, the seconds until it is over, their speed in m/s, and where the sled (`at`, `yaw`) and the toboggan (`bed`) are. Null when they are not needed. */
   helping(human: number) {
     const u = this.units[human], c = u?.call; if (!c) return null; const phase: Phase = c.age < PHASES.approaching ? "approaching" : c.age < LOADED ? "loading" : "evacuating", end = phase === "approaching" ? PHASES.approaching : phase === "loading" ? LOADED : RESCUE, { home, speed } = rescueMotion(c.age);
-    return { phase, left: end - c.age, speed, at: u.sled.position, yaw: (home ? c.home : c.scene).yaw, bed: u.toboggan.position };
+    return { phase, left: end - c.age, speed, at: u.sled.position, size: STANDING, yaw: (home ? c.home : c.scene).yaw, bed: u.toboggan.position };
   }
   /** One frame of game time. Says once what begins; at `done` they are gone and the player is free. */
   update(dt: number, clock: number): Step[] {
@@ -114,12 +114,12 @@ export class Rangers {
       const h = (da: number, db: number) => { const p = along(lane, a + da, b + db); return height(w, p.x, p.z); }, n = h(long, 0), s = h(-long, 0), p = along(lane, a, b);
       o.position.set(p.x, Math.max(h(0, 0), (n + s) / 2) + lift, p.z); o.rotation.set(Math.atan2(n - s, 2 * long), -yaw, side * Math.atan2(h(0, wide) - h(0, -wide), 2 * wide), "YXZ");
     };
-    rest(u.sled, a + TOW_LENGTH, 0, 2.4, 0.9); rest(u.toboggan, a, 0, 1.8, 0.7); u.straps.visible = k > 0.86;
+    rest(u.sled, a + TOW_LENGTH, 0, 2.4 * STANDING, 0.9 * STANDING); rest(u.toboggan, a, 0, 1.8 * STANDING, 0.7 * STANDING); u.straps.visible = k > 0.86;
     const bed = V.set(0, BED_HEIGHT, -FOOT_OFFSET).applyQuaternion(u.toboggan.quaternion).add(u.toboggan.position), lift = smooth(0.35, 0.74, k), fall = smooth(0, 0.7, t); rest(S, FOOT_OFFSET, PICKUP_OFFSET, 1.2, 0.6, 0.33);
     m.position.lerpVectors(c.startPosition, S.position, fall).lerp(bed, lift); m.position.y += Math.sin(lift * Math.PI) * 0.8;
     m.quaternion.slerpQuaternions(c.startRotation, S.quaternion.multiply(BACK), fall).slerp(Q.copy(u.toboggan.quaternion).multiply(BACK), lift); c.patient.x = m.position.x; c.patient.y = m.position.y - 0.33; c.patient.z = m.position.z; c.patient.yaw = yaw;
     const out = smooth(0, 0.26, k), back = smooth(0.35, 0.74, k), off = out - back, going = k < 0.26 ? Math.sin((k / 0.26) * Math.PI) : 0, bend = smooth(0.24, 0.34, k) * (1 - smooth(0.7, 0.84, k));
-    rest(u.medic, a - 2.35, off * (PICKUP_OFFSET + 0.1), 0.6, 0.5, lerp(0.3, 0, clamp(off * 3, 0, 1)) + Math.abs(Math.sin(k * 42)) * 0.12 * going); u.medic.rotation.set(-0.55 * bend - (k > 0 && k < 1 ? 0 : 0.12), -yaw - side * 1.35 * going, Math.sin(k * 42) * 0.08 * going, "YXZ");
+    rest(u.medic, a - 2.35 * STANDING, off * (PICKUP_OFFSET + 0.1), 0.6, 0.5, lerp(0.3 * STANDING, 0, clamp(off * 3, 0, 1)) + Math.abs(Math.sin(k * 42)) * 0.12 * going); u.medic.rotation.set(-0.55 * bend - (k > 0 && k < 1 ? 0 : 0.12), -yaw - side * 1.35 * going, Math.sin(k * 42) * 0.08 * going, "YXZ");
   }
   private spray(u: Unit, dt: number) {
     const c = u.call; if (!c) return; const { home, a, speed } = rescueMotion(c.age), lane = home ? c.home : c.scene, fx = Math.sin(lane.yaw), fz = -Math.cos(lane.yaw);

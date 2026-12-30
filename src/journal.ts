@@ -4,7 +4,7 @@ import { icon, mammals, type Gear } from "./gear";
 import type { Online } from "./boards";
 import { jobBoard, jobRiders, type JobShelf } from "./jobsheet";
 import { BREEDS, HORSE_NAMES } from "./herds";
-import { breedCount, buy, DRINK, equip, FAST, type Logbook } from "./logbook";
+import { breedCount, buy, DRINK, equip, FAST, type Logbook, type Pack, type Sighting } from "./logbook";
 import { localRoutes, routeName, currentNormalRoute } from "./laps";
 import type { Portrait } from "./portraits";
 import { cooking, eat, GAME, type Harvest, pantry, SNACK, SPECIES, type Species } from "./pantry";
@@ -13,7 +13,7 @@ import { el, fastRace, riderName, type Map2, type Settings } from "./ui";
 import { clock } from "./util";
 import { levelOf, MAPS } from "./valley";
 
-const tabs = ["Inventory", "Field guide", "Leaderboards", "Achievements", "Cabin jobs"];
+const tabs = ["Inventory", "Wildlife", "Leaderboards", "Achievements", "Cabin jobs"];
 const birdNames = KINDS.map(b => b.name);
 const groups = [
   { title: "Mammals", color: "#ffbc83", names: mammals },
@@ -37,6 +37,38 @@ export const button = (text: string, active: boolean, click: () => void, id: str
 const progress = (value: number, max: number, name: string) => el("progress", { max, value, "aria-label": name });
 export const medals = (book: Logbook) => book.achievements(birdNames, FISH, mammals);
 export const own = (seat?: number) => seat === undefined ? null : el("b", { class: "own" }, "You · P" + (seat + 1));
+const findsOf = (book: Logbook, name: string) => book.finds.filter(f => f.name === name);
+const foundIn = (book: Logbook, names: readonly string[]) => names.filter(name => findsOf(book, name).length).length + " / " + names.length + " found";
+const animalCard = (book: Logbook, name: string, tone: number, active: boolean, id: string, click: () => void) => {
+  const have = findsOf(book, name).length > 0;
+  return el("button", { class: "animal tone-" + tone % 4 + (have ? " logged" : ""), id, "aria-pressed": String(active), click },
+    el("div", { class: "landscape" }, icon(name)), el("span", {}, name), el("small", {}, have ? "✓ Found" : "Not seen"));
+};
+const catches = (list: Sighting[]) => {
+  const largest = Math.max(0, ...list.map(f => f.inches ?? 0));
+  return [largest ? el("strong", {}, "Best catch · " + largest + " in") : null, ...list.map(f => el("p", {}, levelOf(f.track).name + (f.inches ? " · " + f.inches + " in" : "")))];
+};
+const wildBreeds = (p: Pack) => {
+  const seen = p.breeds ?? {}, count = breedCount(p);
+  return [heading("Wild breeds", count + " of " + BREEDS.length), progress(count, BREEDS.length, "Wild breeds"),
+    el("ul", {}, ...BREEDS.map(b => { const f = seen[b]; return el("li", { class: f ? "done" : "" }, (f ? "✓ " : "– ") + HORSE_NAMES[b], el("small", {}, f ? levelOf(f.track).name : "Not marked")); })),
+    el("p", {}, count === BREEDS.length ? "All four breeds marked." : "In Free Ride, get off near a wild herd and take out the binoculars. Center a horse and press Use to mark its breed.")];
+};
+export interface GuideShelf { player: number; group: number; species: number; idPrefix: string }
+export function wildlife(book: Logbook, shelf: GuideShelf, body: HTMLElement, redraw: (id: string) => void) {
+  const { group, species, idPrefix } = shelf, { title, names } = groups[group], list = findsOf(book, names[species]);
+  const families = groups.map((g, i) => {
+    const id = idPrefix + "family-" + i;
+    return button(g.title, group === i, () => { if (shelf.group !== i) Object.assign(shelf, { group: i, species: 0 }); redraw(id); }, id);
+  });
+  const note = el("div", { class: "wild-note", id: idPrefix + "animal-note" }, label(list.length ? "Found" : "How to find it"), el("h3", {}, names[species]), el("p", {}, clues[group][species]),
+    ...catches(list), names[species] === "Horse" ? el("div", { class: "breeds" }, ...wildBreeds(book.packs[shelf.player])) : null);
+  const cards = names.flatMap((name, i) => {
+    const id = idPrefix + "animal-" + i, card = animalCard(book, name, i, species === i, id, () => { shelf.species = i; redraw(id); });
+    return species === i ? [card, note] : [card];
+  });
+  body.append(el("div", { class: "choices families", role: "group", "aria-label": "Wildlife" }, ...families), heading(title, foundIn(book, names)), el("div", { class: "species" }, ...cards));
+}
 interface Ranked { name: string; time: number; points: number; seat?: number }
 export function ranking(rows: Ranked[], order: "time" | "points") {
   const value = (r: Ranked) => order === "time" ? clock(r.time) : number(r.points) + " pts";
@@ -189,38 +221,27 @@ export function logButtons(book: Logbook, set: Settings, map: Pick<Map2, "chart"
     }
     function guide(body: HTMLElement) {
       const section = groups[group], current = section.names[species];
-      const records = (name: string) => book.finds.filter(f => f.name === name);
-      const found = section.names.filter(name => records(name).length).length;
-      const list = records(current), here = list.find(f => f.track === set.track);
+      const list = findsOf(book, current), here = list.find(f => f.track === set.track);
       const total = groups.reduce((sum,g) => sum + g.names.length,0);
       const logged = new Set(book.finds.map(f => f.name)).size;
       const choices = groups.map((g,i) => button(g.title,group === i,() => { group = i; species = 0; redraw("family-" + i,true); },"family-" + i));
-      const card = (n: string, i: number) => {
-        const have = records(n).length > 0, id = "animal-" + i;
-        return el("button",{ class:"animal tone-" + i%4 + (have?" logged":""),id, "aria-pressed":String(species === i), click:() => {species=i; redraw(id);} },
-          el("div",{class:"landscape"}, icon(n)), el("span",{},n), el("small",{},have?"✓ Found":"Not seen"));
-      };
+      const card = (n: string, i: number) => animalCard(book, n, i, species === i, "animal-" + i, () => { species=i; redraw("animal-" + i); });
       const mapPins = book.finds.filter(f => f.track === set.track).map(f => {
         const g = groups.find(g => g.names.includes(f.name));
         return { x:f.x,z:f.z,color:f.name===current?"#ff4058":g?.color ?? "#fff",r:f.name === current?10:4 };
       }).sort((a,b) => a.r-b.r);
-      const seen = book.packs[watcher].breeds ?? {}, breeds = breedCount(book.packs[watcher]), horses = current === "Horse";
+      const seen = book.packs[watcher].breeds ?? {}, horses = current === "Horse";
       if (horses) for (const b of BREEDS) { const f = seen[b]; if (f?.track === set.track) mapPins.push({ x:f.x,z:f.z,color:"#ffc233",r:6 }); }
       const checklist = horses ? el("div",{class:"breeds"},
         set.players > 1 ? el("div",{class:"choices"},...set.riders.slice(0,set.players).map((r,i) => button("P"+(i+1)+" · "+riderName(r,i),watcher === i,() => { watcher=i; redraw("breeds-"+i); },"breeds-"+i))) : null,
-        heading("Wild breeds",breeds+" of "+BREEDS.length),progress(breeds,BREEDS.length,"Wild breeds"),
-        el("ul",{},...BREEDS.map(b => { const f = seen[b]; return el("li",{class:f?"done":""},(f?"✓ ":"– ")+HORSE_NAMES[b],el("small",{},f?levelOf(f.track).name:"Not marked")); })),
-        el("p",{},breeds === BREEDS.length ? "All four breeds marked." : "In Free Ride, get off near a wild herd and take out the binoculars. Center a horse and press Use to mark its breed.")) : null;
-      const largest = Math.max(0,...list.map(f => f.inches ?? 0));
-      const locations = list.map(f => levelOf(f.track).name + (f.inches ? " · "+f.inches+" in" : ""));
-      body.append(el("div",{class:"book-heading"},el("h2",{},"Field guide"),el("div",{class:"choices"},...choices),
+        ...wildBreeds(book.packs[watcher])) : null;
+      body.append(el("div",{class:"book-heading"},el("h2",{},"Wildlife"),el("div",{class:"choices"},...choices),
         el("b",{},logged+" / "+total+" discovered")),
         el("div",{class:"guide-layout"},
-          el("section",{},heading(section.title,found+" / "+section.names.length+" found"),el("div",{class:"species"},...section.names.map(card))),
+          el("section",{},heading(section.title,foundIn(book,section.names)),el("div",{class:"species"},...section.names.map(card))),
           el("aside",{class:"sighting"},label(here ? "Red pin · "+levelOf(set.track).name : list.length ? "Seen on another map" : "How to find it"),
             el("h3",{},current),el("p",{},clues[group][species]),checklist,
-            map.chart(mapPins),largest ? el("strong",{},"Best catch · "+largest+" in") : null,
-            ...locations.map(loc => el("p",{},loc)), el("small",{},"Map pins show your finds on "+levelOf(set.track).name+"."+(horses ? " Yellow pins are breeds." : "")))));
+            map.chart(mapPins), ...catches(list), el("small",{},"Map pins show your finds on "+levelOf(set.track).name+"."+(horses ? " Yellow pins are breeds." : "")))));
     }
     function boards(body: HTMLElement) {
       if (shared) return shared(body);
@@ -258,5 +279,5 @@ export function logButtons(book: Logbook, set: Settings, map: Pick<Map2, "chart"
     function jobs(body: HTMLElement) { jobBoard(book, work, body, redraw, jobRiders(set, work, redraw)); }
     ui.append(panel); redraw("tab-"+tab);
   };
-  return el("div",{class:"row journal"},...tabs.map((t,i) => el("button",{ id:"book-"+i,click:e=>open(i, e.currentTarget) },t)));
+  return el("div",{class:"row journal"},...tabs.map((t,i) => el("button",{ id:"book-"+i,click:e=>open(i, e.currentTarget) },t,i === 1 ? el("small", {}, "Birds · Fish · Mammals") : null)));
 }

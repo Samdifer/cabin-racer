@@ -1,8 +1,10 @@
 /** Plays the packed game with real key presses and saves pictures: `bun tools/play.ts [scene ...]`. LEVEL=creek, timber, sand or park picks another level; PHONE=1 is a phone on its side, for the touch scene. HORSES=1 plays any scene on horses. Real Chrome, or Safari's engine with BROWSER=webkit. */
 import { chromium, webkit, type Page } from "playwright-core";
+import { silence } from "./silence.ts";
 const want = process.argv.slice(2), shots = `${import.meta.dir}/../shots`, bad: string[] = [];
 const b = process.env.BROWSER === "webkit" ? await webkit.launch() : await chromium.launch({ channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required", "--mute-audio"] });
 const phone = !!process.env.PHONE, p = await (await b.newContext(phone ? { viewport: { width: 932, height: 430 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 810 } })).newPage();
+await silence(p);
 /** Simulated controllers. The last argument of hold and tilt selects the rider. */
 await p.addInitScript(() => {
   const w = window as unknown as Record<string, unknown>;

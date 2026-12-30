@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { address } from "./address";
 import { Build } from "./build";
 import { bed, CROSSINGS, DAYLIGHT, FORK, GAP, LANE, offset, place, RIDGE, road } from "./canyon";
+import { homestead } from "./homestead";
 import { FACADES } from "./facades";
 import { roads } from "./roads";
 import { outdoor, plastic } from "./light";
@@ -58,6 +59,7 @@ export function village(w: World) {
     if (!tile) { tile={walls:new Build(),lights:new Build()}; tiles.set(k,tile); }
     const b=tile.walls.at(h.x,h.y-.2,h.z,h.yaw), glow=tile.lights.at(h.x,h.y-.2,h.z,h.yaw);
     if (w.level.route) b.box(0,-2.6,0,h.w,2.6,h.d,0x655a54);
+    if (h.home) return homestead(b, glow, h.w, h.d, h.roof, h.home);
     const {id}=address(h,i,!!w.level.route), facade=FACADES[id];
     if (facade) {
       for (const s of facade(b,glow,h.w,h.d)) {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Build } from "./build";
 import { Cabin, type Fixture } from "./cabin";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import { plastic } from "./light";
 import { CENTER, CHAIR_OUT, chair, FLOOR, firelitPine, type Lodge, ROCKER, TABLES } from "./lodge";
 import { neighbor } from "./neighbors";
@@ -14,7 +14,7 @@ import type { Walker } from "./walk";
 /** Something to use at home, in world metres. A chair is its seat: `y` is the top of it. Anything else is the floor where you stand to use it. `yaw` is which way you then look. */
 export type HomeUse = { id: string; kind: "chair" | "fire" | "range" | "fridge" | "cook" | "mechanic"; x: number; y: number; z: number; yaw: number; name: string };
 
-const REACH = 1.45, SEAT = 0.58, SWING = 1.95, SIZE = 0.7;
+const REACH = 1.45, SEAT = 0.58, SWING = 1.95;
 const OAK = 0x7a5230, HONEY = 0xd9a45f, DARK = 0x4a3526, IRON = 0x24272d, STEEL = 0x9aa2ac, WHITE = 0xf4f1e6, RED = 0xc4161f, GOLD = 0xf2b632, GREEN = 0x2c7a3f, BLUE = 0x2a55c8, ORANGE = 0xf28417;
 const EAST = Math.PI / 2, NORTH = 0, SOUTH = Math.PI, WEST = -Math.PI / 2;
 
@@ -93,7 +93,7 @@ export class Household {
   }
   private adder(place: string, ox: number, oy: number, oz: number) { return (kind: HomeUse["kind"], id: string, name: string, x: number, y: number, z: number, yaw: number) => { this.all.push({ id: `${place}-${id}`, kind, name, x: ox + x, y: oy + y, z: oz + z, yaw }); }; }
   private show(home: THREE.Group, b: Build, look: THREE.Material, cold: Build, hot: Build) { const body = new THREE.Mesh(b.geometry(), look); body.castShadow = body.receiveShadow = true; home.add(body, new THREE.Mesh(cold.geometry(), glowMat(0xdff3ff, 0.9)), new THREE.Mesh(hot.geometry(), glowMat(0xff5a1c, 2.2))); }
-  private company(home: THREE.Group, g: THREE.BufferGeometry, look: THREE.Material, x: number, y: number, z: number, yaw: number) { const m = new THREE.Mesh(g, look); m.position.set(x, y, z); m.rotation.y = -yaw; m.scale.setScalar(SIZE); m.castShadow = m.receiveShadow = true; home.add(m); }
+  private company(home: THREE.Group, g: THREE.BufferGeometry, look: THREE.Material, x: number, y: number, z: number, yaw: number) { const m = new THREE.Mesh(g, look); m.position.set(x, y, z); m.rotation.y = -yaw; m.scale.setScalar(STANDING); m.castShadow = m.receiveShadow = true; home.add(m); }
   private door(home: THREE.Group, id: string, coat: number, look: THREE.Material, x: number, y: number, z: number, turn: number) {
     const stand = new THREE.Group(), leaf = new THREE.Mesh(fridgeDoor(coat), look); stand.position.set(x, y, z); stand.rotation.y = turn; leaf.position.set(-0.55, 0, 0.5); leaf.castShadow = true; stand.add(leaf); home.add(stand); this.doors.set(id, leaf);
   }

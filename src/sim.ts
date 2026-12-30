@@ -2,7 +2,7 @@ import { clamp, damp, lerp, rng, smooth, wrapAngle } from "./util";
 import { gateHalf, nearest, nextGate, STEP, type Track } from "./track";
 import { type Course, middle, through } from "./course";
 import { Flight, Triple } from "./flight";
-import { handling, LOANER, type SledId } from "./rider";
+import { handling, LOANER, type SledId, STANDING } from "./rider";
 import { tierOf } from "./difficulty";
 import { AIR_BRAKING_MPS2, AIR_TURN_RADPS, cruise, flow, SNOW_BRAKING_MPS2 } from "./cruise";
 import { type Lane, lookahead, SKID, steerClear } from "./assist";
@@ -11,7 +11,7 @@ import { arch, GLASS, NUDGE } from "./stunts";
 import { gauge, goalFor, newRun, note, PERFECT, rescued, type Run, STRAIGHT } from "./goals";
 import { GOLD_TIME } from "./helmet";
 import { AIR_REACH, crossing, type Item, layStations, newPower, type Pickup, PIN_TIME, PINS, PLACED, type PowerKind, type PowerState, REACH, type Station, touched } from "./power";
-import { girth, edge, FOREST, GROOMED, ground, height, ICE, key, kindAt, onRoof, PAD, ROAD, TRACK, wall, type Surface, type World } from "./world";
+import { girth, edge, FOREST, GROOMED, ground, height, ICE, key, kindAt, onRoof, PAD, ROAD, roofProfile, TRACK, wall, type Surface, type World } from "./world";
 
 export const DT = 1 / 120;
 /** Seconds in the air before a trick can begin. */
@@ -604,7 +604,8 @@ export class Sim {
         } else if (d < r + 1.6 && v > 42 && s.human >= 0 && s.grounded) s.charge = Math.min(1, s.charge + DT * 0.9);
       }
       if (!s.flight && this.world.level.route) for (const h of this.world.nearbyHouses(s.x,s.z)) {
-        if (s.y>h.y+10) continue;
+        const { eave, rise } = roofProfile(h);
+        if (s.y > h.y + eave + rise + 0.2) continue;
         const hit=wall(h,s.x,s.z,1.2);
         if (!hit) continue;
         s.x+=hit.nx*hit.amount; s.z+=hit.nz*hit.amount; this.rebound(s,hit.nx,hit.nz);
@@ -630,12 +631,17 @@ export class Sim {
       if (d < 24 && d > 4) for (const [p, q, sx, sz] of [[a, b, dx, dz], [b, a, -dx, -dz]] as const) { const v = speedOf(p); if (v > 30 && speedOf(q) > 25 && (sx * p.vx + sz * p.vz) / (d * v) > 0.97) p.draft = true; }
       const sx = (b.vx - a.vx) * DT, sz = (b.vz - a.vz) * DT;
       if (d > 3 + Math.abs(sx) + Math.abs(sz)) continue;
-      const t = impactTime(dx, dz, sx, sz, 3);
-      if (!t && d > 3) continue;
-      const nx = t ? (dx - sx * t) / 3 : dx / d, nz = t ? (dz - sz * t) / 3 : dz / d;
+      let span = 3;
+      if (this.world.level.route && !this.horses) {
+        const along = (s: Sled) => Math.abs(dx * Math.sin(s.yaw) - dz * Math.cos(s.yaw)) / d;
+        span *= lerp(STANDING, 1, (along(a) + along(b)) / 2);
+      }
+      const t = impactTime(dx, dz, sx, sz, span);
+      if (!t && d > span) continue;
+      const nx = t ? (dx - sx * t) / span : dx / d, nz = t ? (dz - sz * t) / span : dz / d;
       if (t) { a.x -= a.vx * DT * t; a.z -= a.vz * DT * t; b.x -= b.vx * DT * t; b.z -= b.vz * DT * t; }
       else {
-        const x = nx * (3 - d) / 2, z = nz * (3 - d) / 2;
+        const x = nx * (span - d) / 2, z = nz * (span - d) / 2;
         a.x -= x; a.z -= z; b.x += x; b.z += z;
         if (checkPush) { this.follow(a, a.x + x, a.z + z); this.follow(b, b.x - x, b.z - z); }
       }

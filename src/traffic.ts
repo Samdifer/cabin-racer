@@ -4,7 +4,7 @@ import { person } from "./figure";
 import { campSled } from "./icefishers";
 import { merge } from "./kit";
 import { plastic } from "./light";
-import { type Look, RIVALS, SKINS, SWATCHES } from "./rider";
+import { type Look, RIVALS, SKINS, STANDING, SWATCHES } from "./rider";
 import { around } from "./spots";
 import { isStunt } from "./stunts";
 import { clamp, damp, lerp, rng, smooth, wrapAngle } from "./util";
@@ -220,10 +220,11 @@ export class Traffic {
       for (const x of [-0.92, 0.92]) { lights.box(x, 0.78, -2.88, 0.46, 0.32, 0.14, HEAD).box(x * 1.1, 0.74, 2.84, 0.32, 0.36, 0.12, TAIL); red.box(x * 1.1, 0.72, 2.88, 0.36, 0.4, 0.12, 0xffffff); }
       add(route, false, car(KINDS[k % KINDS.length], SWATCHES[(k * 5) % 11][1], SWATCHES[(k * 5 + 10 - (k % 3) * 4) % 11][1]), lights, red, [[-0.92, 0.94, -3.02, HEAD], [0.92, 0.94, -3.02, HEAD], [-1, 0.92, 2.98, TAIL], [1, 0.92, 2.98, TAIL]], (route.count > 5 ? 17 : 13) + dice() * 3);
     }
+    const size = w.level.route ? STANDING : 1;
     for (const route of all.sleds) for (let i = 0; i < route.count; i++) {
       const coat = hue(), look: Look = { ...RIVALS[0].look, figure: "classic", hat: "helmet", face: "goggles", outfit: pick(["jacket", "racer", "snowsuit", "puffer"] as const), extra: pick(["none", "backpack", "scarf"] as const), coat, hatColor: hue(), legs: pick([DARK, 0x2b3a55, coat]), accent: hue(), skin: pick(SKINS)[1] };
-      const solid = merge([{ g: campSled(hue(), hue()), m: FLIP, color: null }, { g: person(look, "ride"), m: new THREE.Matrix4().makeTranslation(0, 0.38, 0.7), color: null }]);
-      add(route, true, solid, new Build().box(0, 0.95, -2.5, 1.18, 0.22, 0.2, HEAD).box(0, 0.72, 2.5, 0.9, 0.16, 0.2, TAIL), new Build().box(0, 0.7, 2.54, 0.96, 0.2, 0.2, 0xffffff), [[0, 1.06, -2.66, HEAD], [0, 0.8, 2.66, TAIL]], 12 + dice() * 4);
+      const solid = merge([{ g: campSled(hue(), hue()), m: FLIP, color: null }, { g: person(look, "ride"), m: new THREE.Matrix4().makeTranslation(0, 0.38, 0.7), color: null }]).scale(size, size, size);
+      add(route, true, solid, new Build().at(0, 0, 0, 0, size).box(0, 0.95, -2.5, 1.18, 0.22, 0.2, HEAD).box(0, 0.72, 2.5, 0.9, 0.16, 0.2, TAIL), new Build().at(0, 0, 0, 0, size).box(0, 0.7, 2.54, 0.96, 0.2, 0.2, 0xffffff), [[0, 1.06 * size, -2.66 * size, HEAD], [0, 0.8 * size, 2.66 * size, TAIL]], 12 + dice() * 4);
     }
     this.lake = lake(w);
     if (this.lake) {

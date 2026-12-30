@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Build } from "./build";
 import type { Spot } from "./extras";
+import { STANDING } from "./figure";
 import { spruce, TREES } from "./folk";
 import { plastic } from "./light";
 import { GROVES } from "./outing";
@@ -112,7 +113,7 @@ export class TreeHunt {
       const s = p.sled; if (s.lost) return this.spill(this.who); const fx = Math.sin(s.yaw), fz = -Math.cos(s.yaw); base.set(s.x - fx * 0.7, s.y + 1.25, s.z - fz * 0.7); let dx = tip.x - base.x, dz = tip.z - base.z, d = Math.hypot(dx, dz); if (d > LONG * 3 || d < 0.1) { dx = -fx; dz = -fz; d = 1; } const flat = LONG * 0.94; tip.x = base.x + (dx / d) * flat; tip.z = base.z + (dz / d) * flat; tip.y = Math.max(down(tip.x, tip.z) + 0.5, base.y - LONG * 0.5); dir.copy(tip).sub(base).normalize();
       if (this.home && !this.near) { this.near = true; this.tell("home", this.who); }
     }
-    if (this.step === "carry" && p) { const fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw); dir.set(fx, 0.16, fz).normalize(); base.set(p.x - fx * LONG * 0.42 - fz * 0.9, p.y + 2.1, p.z - fz * LONG * 0.42 + fx * 0.9); tip.copy(base).addScaledVector(dir, LONG); }
+    if (this.step === "carry" && p) { const fx = Math.sin(p.yaw), fz = -Math.cos(p.yaw); dir.set(fx, 0.16, fz).normalize(); base.set(p.x - fx * LONG * 0.42 - fz * 0.9, p.y + 3 * STANDING, p.z - fz * LONG * 0.42 + fx * 0.9); tip.copy(base).addScaledVector(dir, LONG); }
     if (this.step === "trim" || this.step === "done") base.set(CORNER.x, this.floor + CORNER.y, CORNER.z);
     this.tags.forEach((m,k) => { m.visible = this.step === "ask" || (this.step === "saw" && !this.cut && k !== this.kind); m.rotation.y = clock * 1.5; });
     this.trees.forEach((t, k) => { t.visible = !!this.w.level.route || k === this.kind; if (k !== this.kind) return; const net = this.step === "haul" || this.step === "carry" ? NET : 1, T = TREES[k]; t.scale.set(T.wide * SIZE * net, T.high * SIZE, T.wide * SIZE * net); t.position.copy(base); t.quaternion.setFromUnitVectors(this.UP, dir); if (this.step === "saw" && this.cut) t.rotation.z += Math.sin(clock * 40) * 0.006; const b = this.balls[k], all = b.geometry.index?.count ?? 0; b.geometry.setDrawRange(0, (all / HANG) * this.hung); b.visible = this.hung > 0; });

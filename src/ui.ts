@@ -52,6 +52,7 @@ export const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 1
 export const cap = (kind: Scheme, name: string, text = "") => el("kbd", { class: `cap ${kind}`, "data-name": name, role: "img", "aria-label": kind === "pad" && /^[LR]$/.test(name) ? `${name === "L" ? "Left" : "Right"} stick` : name }, kind === "touch" ? text : /^(Triangle|Circle|Cross|Square)$/.test(name) && kind === "pad" ? null : name.match(/\((.)\)/)?.[1] ?? name);
 /** A line of text with the buttons drawn where it names them in [brackets]. */
 export const rich = (kind: Scheme, text: string) => text.split(/\[([^\]]+)\]/).map((t, i) => (i % 2 && kind !== "touch" ? cap(kind, t) : t));
+export const ACTION_GAP = "     ";
 /** The readouts over one player's picture. */
 export class Hud {
   readonly root: HTMLElement; private e: Record<string, HTMLElement> = {}; private old: Record<string, string> = {}; private toastAt = 0; private sign!: HTMLElement; private flag!: HTMLElement; private compass!: HTMLElement; private turned = NaN; private pit!: HTMLElement; private lens!: HTMLElement; private can!: HTMLElement; private life!: HTMLElement; private aim!: HTMLElement; private scope!: HTMLElement; private rival!: HTMLElement; private quiet = 0; private stock = {} as Record<PowerKind, HTMLElement>; private peak = { pin: 0, gold: 0 }; readonly map: HTMLCanvasElement; readonly player: 1 | 2;
@@ -67,7 +68,17 @@ export class Hud {
   tag = "Tuned · 500 mph";
   /** How things are called: on horses nobody speaks of sleds. */ word: (t: string) => string = String;
   /** What this player plays with, so that buttons are drawn as they look there. */ kind: Scheme = "keys";
-  set(k: string, v: string) { const now = v.includes("[") ? this.kind + v : v; if (this.old[k] !== now) { if (k === "prompt" || k === "time" || k === "points") this.pane = ""; this.old[k] = now; this.e[k].replaceChildren(...rich(this.kind, this.word(v))); } }
+  set(k: string, v: string) {
+    const now = v.includes("[") ? this.kind + v : v;
+    if (this.old[k] === now) return;
+    if (k === "prompt" || k === "time" || k === "points") this.pane = "";
+    this.old[k] = now;
+    const text = this.word(v);
+    if (k === "prompt" && text.includes(ACTION_GAP)) {
+      this.e[k].replaceChildren(...text.split(ACTION_GAP).flatMap((action, i) =>
+        [i ? ACTION_GAP : "", el("span", { class: "prompt-action" }, ...rich(this.kind, action))]));
+    } else this.e[k].replaceChildren(...rich(this.kind, text));
+  }
   private aimed = ""; private featAt = 0;
   goal(g: Goal, before: number) { const now = `${g.kind} ${g.value} ${g.streak} ${g.closed} ${g.won}`; if (now === this.aimed) return; this.aimed = now; this.pane = ""; this.set("goal", goalText(g, before)); this.e.goal.classList.toggle("won", g.won); }
   feat(text: string, now: number) { this.pane = ""; this.featAt = now + 3; this.set("feat", text); }
@@ -279,7 +290,14 @@ export class Map2 {
       pave(w.roads.filter(r => !plain(r)));
       c.setLineDash([]);
       c.fillStyle="#3d414b";
-      for (const h of w.houses) c.fillRect((h.x-x0)/DOT,(h.z-z0)/DOT,2,2);
+      for (const h of w.houses) {
+        const x = (h.x - x0) / DOT, z = (h.z - z0) / DOT;
+        if (!h.home) { c.fillRect(x, z, 2, 2); continue; }
+        const width = Math.max(1.3, h.w / DOT), depth = Math.max(1, h.d / DOT);
+        c.save(); c.translate(x, z); c.rotate(-h.yaw);
+        c.fillRect(-width / 2, -depth / 2, width, depth);
+        c.restore();
+      }
       c.beginPath();
       for (const [x,n] of mountain.stations) c.lineTo((x-x0)/DOT,(-n-z0)/DOT);
       c.lineWidth=4; c.strokeStyle="#3e2a7e"; c.stroke();
@@ -328,11 +346,33 @@ export class Map2 {
     } else if (this.network && route && route!==this.route) {
       c.drawImage(this.network,0,0); this.highlight(c,route);
     } else c.drawImage(b,0,0);
-    const s = route ? b.height / MAP_LABEL_UNITS : this.big ? b.width / 460 : 0.6, on = (d: Dot) => { c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT); c.scale(s, s); drawDot(c, 0, 0, d); c.restore(); };
-    if (hunting) {
-      for (const d of dots) if (d.player) on(d);
-      return;
-    }
+    const s = route ? b.height / MAP_LABEL_UNITS : this.big ? b.width / 460 : 0.6;
+    const on = (d: Dot, dx = 0, dy = 0) => {
+      c.save(); c.translate((d.x - this.x0) / DOT, (d.z - this.z0) / DOT);
+      c.scale(s, s);
+      if (dx || dy) {
+        c.beginPath(); c.moveTo(0, 0); c.lineTo(dx, dy);
+        c.lineWidth = 4; c.strokeStyle = "#0e1826"; c.stroke();
+        c.beginPath(); c.arc(0, 0, 2.5, 0, 2 * Math.PI); c.fillStyle = "#fff"; c.fill();
+      }
+      drawDot(c, dx, dy, d); c.restore();
+    };
+    const riders = () => {
+      const [one, two] = dots.filter(d => d.player);
+      if (!one) return;
+      if (!two) return on(one);
+      const unit = DOT * s, dx = (two.x - one.x) / unit, dy = (two.z - one.z) / unit;
+      const distance = Math.hypot(dx, dy), gap = Math.max(reach(one) + two.r, reach(two) + one.r) + 2.5;
+      if (distance >= gap) { on(one); on(two); return; }
+      const halfX = distance ? dx * gap / (2 * distance) : gap / 2, halfY = distance ? dy * gap / (2 * distance) : 0;
+      const margin = Math.max(one.r, two.r) + 2.5;
+      const x = (one.x - this.x0) / unit, y = (one.z - this.z0) / unit;
+      const midX = clamp(x + dx / 2, margin + Math.abs(halfX), b.width / s - margin - Math.abs(halfX));
+      const midY = clamp(y + dy / 2, margin + Math.abs(halfY), b.height / s - margin - Math.abs(halfY));
+      on(one, midX - x - halfX, midY - y - halfY);
+      on(two, midX - x - dx + halfX, midY - y - dy + halfY);
+    };
+    if (hunting) return riders();
     for (const d of [...dots.filter(d => !d.player), ...this.signs]) on(d);
     const labels: { x:number; y:number; half:number }[] = [];
     const clear = (X: number, half: number, base: number, ways: number[]) => ways.map(dy => base + dy*s).find(y =>
@@ -380,7 +420,7 @@ export class Map2 {
       }
     }
     for (const { pin } of pins) if (pin) on({ ...pin, color: PIN, r: 10, pin: true });
-    for (const d of dots) if (d.player) on(d);
+    riders();
   }
   /** Dots that are too far away for the picture are left out; one that you must be able to find stays on the rim, with `keep`. */
   draw(dots: Dot[], maps: Pick<Hud, "player" | "map">[]) {
@@ -511,7 +551,7 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
   const howTo = el("summary", {}, "How to play"), how = el("details", { id: "how" }), audio = el("details", { id: "audio-options" }, el("summary", {}, "Sound and music"), ...volumeControls(s, a.volume)), credits = soundCredits(), map = mapPreview(a, "lobby-map");
   const open = (to: Page, focus = `lobby-${to}`) => { if (page === "prix") a.prix?.leave(); page = to; if (to === "prix") a.prix?.open(); a.click(); draw(); root.scrollTop = 0; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); };
   const done = () => { a.changed(); a.click(); draw(); }, set = (f: (v: string) => void) => (v: string) => { f(v); done(); };
-  const tab = (to: Page, text: string) => el("button", { id: `lobby-${to}`, ...(page === to || (to === "play" && page !== "settings" && page !== "logbook") ? { "aria-current": "page" } : {}), click: () => open(to) }, text);
+  const tab = (to: Page, text: string) => el("button", { id: `lobby-${to}`, ...(page === to || (to === "play" && page !== "settings" && page !== "logbook") ? { "aria-current": "page" } : {}), click: () => open(to) }, text, to === "logbook" ? el("small", {}, "Wildlife") : null);
   const part = (title: string, ...kids: (HTMLElement | null)[]) => el("section", { class: "opts" }, el("h3", {}, title), ...kids), note = (text: string) => el("p", { class: "note" }, text);
   const under = (title: string, ...kids: (HTMLElement | null)[]) => [el("div", { class: "page-head" },
     el("button", { class: "back", id: "lobby-back", click: () => { if (page !== "play") open(...BACK[page]); } }, page === "course" || page === "start" || page === "route" ? "Done" : "Back"), el("h2", {}, title), map), ...kids];
@@ -565,7 +605,8 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
     how.replaceChildren(howTo, helpTable(a.kinds()),
       el("p", {}, "Menu · Change course, then choose Free ride or Race. Open More modes for Grand Prix, Ski park and Ride school. Use Back, Escape or Circle (B on Xbox) to go back a page."),
       el("p", {}, "Map · Drag to pan, pinch or scroll to zoom. Find me returns to your rider. Fit shows the whole course. Open Map key for trail types and Journals for your inventory and logbook. Escape or Circle takes you back one step."),
-      el("p", {}, "Whole Valley Realistic · Use Change start to pick the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors (ODbL 1.0), USFS & Colorado Parks and Wildlife, for play only."),
+      el("p", {}, "Wildlife · Open Logbook, then Wildlife for birds, fish and mammals. In split screen, open your own map and select Wildlife. You can both fish the same hole."),
+      el("p", {}, "Whole Valley Realistic · Use Change start to pick the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors and Overture Maps Buildings (ODbL 1.0), USFS and Colorado Parks and Wildlife. For play only."),
       el("p", {}, "Your pin · In a Free ride, open Map and choose Place pin. Tap the spot, or move the ring to it with the arrow keys or the right stick and choose Pin here. The pink Pin sign then shows the way and how far it is, on the ground and in the air. Select the pink distance button to find your pin again. Choose Move pin to change it or Clear pin to remove it."),
       el("p", {}, "500 mph races · Each map is designed for 500 mph or Standard, and Race setup shows which. The 500 mph box changes it for that course only. In a 500 mph Race or Ring race every snowmobile can reach 500 mph, rivals too. You need no tune and pay no points. The speed builds while you hold the gas on a long, clear stretch, so brake early for the bends. These races have their own best times and leaderboards."),
       el("p", {}, "Power-ups · Ride through one in a race to take it. The white snowball with the red pin gives you three exploding snowballs, thrown as usual, for about 20 seconds. The s'more fills the boost bar and makes your next boost last longer. The golden helmet protects you for 7 seconds, and its glow pulses when it is about to run out. What you hold shows by your speed. Each rider can take one from every row, once a lap."),

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
-import { flagArm, person, SHOULDER } from "./figure";
+import { flagArm, person, SHOULDER, STANDING } from "./figure";
 import type { Fx } from "./fx";
 import type { Kit } from "./kit";
 import { plastic } from "./light";
@@ -43,7 +43,7 @@ export class Tom {
   constructor(private w: World, private kit: Kit, private sim: Sim) {
     this.sled = makeSled(99, { name: TOM.name, model: TOM.sled, color: TOM.hull }); this.rig = new Rig(this.sled, kit, w, TOM.look, TOM.trim);
     const t = w.track, stand = new Build().box(0, -1, 0, 2.2, 1.9, 1.8, 0x7a4b2c, true).box(0, 0.3, -0.92, 1.9, 0.24, 0.06, 0xd9a93a), body = new THREE.Mesh(person(TOM.look, "referee"), plastic()), box = new THREE.Mesh(stand.geometry(), plastic()), arm = new THREE.Mesh(flagArm(TOM.look), plastic());
-    this.arm = new THREE.Group(); this.arm.add(arm); this.arm.position.set(...SHOULDER); body.add(this.arm); body.position.y = 0.95; body.castShadow = arm.castShadow = box.castShadow = box.receiveShadow = true; this.spot = refereeSpot(w);
+    this.arm = new THREE.Group(); this.arm.add(arm); this.arm.position.set(...SHOULDER); body.add(this.arm); body.position.y = 0.95; body.scale.setScalar(STANDING); body.castShadow = arm.castShadow = box.castShadow = box.receiveShadow = true; this.spot = refereeSpot(w);
     this.referee.add(box, body); this.referee.position.set(this.spot.x, height(w, this.spot.x, this.spot.z), this.spot.z); this.referee.rotation.y = -Math.atan2(-t.tx[t.gates[0]+BOX], t.tz[t.gates[0]+BOX]);
     this.rope = new THREE.Mesh(new Build().box(0, -0.5, 0, 0.12, 1, 1, 0xf2a900).geometry(), new THREE.MeshBasicMaterial({ vertexColors: true })); this.rope.visible = false; this.rope.frustumCulled = false;
     this.group.add(this.referee, this.rope, this.rig.group, this.rig.tracks.mesh); this.reset(false);
@@ -117,6 +117,11 @@ export class Tom {
   private vanish(fx: Fx) { for (let k = 0; k < 14; k++) fx.puff(this.sled.x, this.sled.y + 1, this.sled.z, (Math.random() - 0.5) * 8, Math.random() * 5, (Math.random() - 0.5) * 8, 1.6, 1, 0, 0.5); this.calls.shift(); if (this.calls.length) this.begin(); }
   private lead = 0;
   /** The tow rope, from Tom's back bumper to the other sled's nose. */
-  private lash(s: Sled) { const a = this.sled, A = this.a.set(a.x - Math.sin(a.yaw) * 3, a.y + 0.9, a.z + Math.cos(a.yaw) * 3), B = this.b.set(s.x + Math.sin(s.yaw) * 2.6, s.y + 0.8, s.z - Math.cos(s.yaw) * 2.6); this.rope.visible = true; this.rope.position.copy(A).add(B).multiplyScalar(0.5); this.rope.lookAt(B); this.rope.scale.set(1, 0.12, A.distanceTo(B)); }
+  private lash(s: Sled) {
+    const a = this.sled, front = this.rig.size, back = this.calls[0].rig.size;
+    const A = this.a.set(a.x - Math.sin(a.yaw) * 3 * front, a.y + 0.9 * front, a.z + Math.cos(a.yaw) * 3 * front);
+    const B = this.b.set(s.x + Math.sin(s.yaw) * 2.6 * back, s.y + 0.8 * back, s.z - Math.cos(s.yaw) * 2.6 * back);
+    this.rope.visible = true; this.rope.position.copy(A).add(B).multiplyScalar(0.5); this.rope.lookAt(B); this.rope.scale.set(1, 0.12, A.distanceTo(B));
+  }
   private a = new THREE.Vector3(); private b = new THREE.Vector3();
 }

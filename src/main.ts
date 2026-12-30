@@ -80,7 +80,7 @@ import { Tuner } from "./tune";
 import { dropFor, HEAVE, HEAVE_ROPED, Tom } from "./tom";
 import { type Offer, Touch } from "./touch";
 import { gateHalf, STEP } from "./track";
-import { awardTable, board, builder, duelSheet, el, fastRace, type Garage, Hud, load, Map2, menu, type Mode, nowPlaying, nth, type Page, pauseSheet, type Pinned, radioMoved, results, rich, riderName, riderRenamed, save, type Settings, startsAt, type Tab, tomCard } from "./ui";
+import { ACTION_GAP, awardTable, board, builder, duelSheet, el, fastRace, type Garage, Hud, load, Map2, menu, type Mode, nowPlaying, nth, type Page, pauseSheet, type Pinned, radioMoved, results, rich, riderName, riderRenamed, save, type Settings, startsAt, type Tab, tomCard } from "./ui";
 import { bearing, clamp, clock as lapTime, damp, smooth, wrapAngle } from "./util";
 import { Fleet, type Vehicle } from "./vehicles";
 import { Walker } from "./walk";
@@ -556,7 +556,7 @@ function outdoors(p: Player, i: number) {
     } };
     return { text: "Fish", act: () => {
       const line = c.camp.cast(hit, logbook.packs[i].rod);
-      if (!line) return say(i, "This hole is busy. Try another.");
+      if (!line) return say(i, "All lines are out. Try again in a moment.");
       const h = c.camp.holes[hit], [a, b] = c.toWorld(h.x, h.z);
       p.spy = false; p.zoom = 0; p.hud.glass(null, "");
       p.line = { line, x: a, z: b, centered: false }; w.face(Math.atan2(a - w.x, w.z - b));
@@ -689,6 +689,7 @@ function pair(to: Mode | null, done: () => void, horses: boolean, leave: () => v
     kind: i => controls.kinds[i], xbox: i => xbox(controls.padOf(i)), missing: i => controls.missing(i), half: i => controls.half(i), bind: (i, pane) => controls.pane(i, pane),
   }, ui);
 }
+const RIDE_HINT_SECONDS = 7;
 let parkStart = false;
 function start(to: Mode, startAt: RealStart | "local" = (level.route && set.realStart) || "cabin") {
   const where = to === "ride" && level.outpost ? startAt : "local", away = where === "sand" || where === "slo";
@@ -707,7 +708,7 @@ function start(to: Mode, startAt: RealStart | "local" = (level.route && set.real
     });
     if (!set.horses) mine.forEach((s, i) => { s.tuned = !!logbook.packs[i].tuned?.includes(s.model); }); calves.reset(); herd.reset(); hunt.reset(); birds.reset(Math.floor(Math.random() * 1e6)); herds.reset(Math.floor(Math.random() * 1e6)); out.visible = true; sim.solids.push(...blocks); shifts?.reset(logbook.packs.slice(0, humans)); asked = 0; greeted = false; starred = 0;
     if (!parkStart && !away) {
-      if (outpost) later(4, () => both("tom.valley"));
+      if (outpost) later(humans === 2 ? RIDE_HINT_SECONDS + 1 : 4, () => both("tom.valley"));
       later(outpost ? 24 : 14, () => { if (hunt.step === "ask") { starred = clock + 100; both("tom.tree"); } });
     }
   }
@@ -1304,8 +1305,8 @@ function aim(p: Player, i: number, h: Hands, dt: number) {
 }
 function recall(p: Player, i: number) {
   const s = p.sled, w = p.walker; if (match?.phase !== "active" || match.seats[i].phase !== "alive" || !w.onFoot || !s.parked || s.dead > 0) return;
-  const others = [...crowded(s, w), ...players.filter(q => q !== p && q.walker.onFoot).map(q => ({ x: q.walker.x, z: q.walker.z, r: 1 }))], chest = { x: w.x, y: w.y + 1.5, z: w.z };
-  const at = beside({ x: w.x, z: w.z, yaw: p.aim.yaw }, (x, z) => { const y = height(world, x, z); return !Cabin.near(x, z) && Math.abs(y - w.y) < 2.5 && roomy(x, z, others) && blocked(chest, { x, y: y + 1.5, z }) > 1; });
+  const others = [...crowded(s, w), ...players.filter(q => q !== p && q.walker.onFoot).map(q => ({ x: q.walker.x, z: q.walker.z, r: 1 }))], chest = { x: w.x, y: w.y + 1.1, z: w.z };
+  const at = beside({ x: w.x, z: w.z, yaw: p.aim.yaw }, (x, z) => { const y = height(world, x, z); return !Cabin.near(x, z) && Math.abs(y - w.y) < 2.5 && roomy(x, z, others) && blocked(chest, { x, y: y + 1.1, z }) > 1; });
   if (!at) return say(i, "No room for your sled. Move to open snow or ice");
   const puff = () => { for (let k = 0; k < 14; k++) fx.puff(s.x + (Math.random() - 0.5) * 4, s.y + Math.random() * 2, s.z + (Math.random() - 0.5) * 4, 0, 3, 0, 1, 1, 0, 0.6); }, { damage } = s;
   puff(); sim.put(s, at.x, at.z, at.yaw); s.damage = damage; p.rig.keep(); puff(); audio.cue("whoosh", 0.4, pan(i));
@@ -1319,8 +1320,8 @@ function fighter(i: number, h: Hands): Fighter {
   const p = players[i], w = p.walker, s = p.sled, on = w.onFoot, scoped = on && p.zoom > 0.4; let { yaw, pitch } = p.aim;
   if (!on) { stage.views[i].cam.getWorldDirection(dir); yaw = Math.atan2(dir.x, -dir.z); pitch = p.gaze.pitch + s.pitch; }
   const c = Math.cos(pitch), body = { aim: { x: Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c }, fire: h.fire, missile: h.missile };
-  return on ? { ...body, at: { x: w.x, y: w.y + 1.3, z: w.z }, gun: { x: w.x, y: w.y + 2.3, z: w.z }, v: { x: p.walking.x, y: 0, z: p.walking.z }, r: 1.5, stance: scoped ? "scope" : "foot", down: false }
-    : { ...body, at: { x: s.x, y: s.y + 1.2, z: s.z }, gun: { x: s.x, y: s.y + 1.5, z: s.z }, v: { x: s.vx, y: s.vy, z: s.vz }, r: s.flight ? 3 : 2.4, stance: s.flight ? "air" : "sled", down: s.dead > 0 };
+  return on ? { ...body, at: { x: w.x, y: w.y + 0.95, z: w.z }, gun: { x: w.x, y: w.eyes(look).y, z: w.z }, v: { x: p.walking.x, y: 0, z: p.walking.z }, r: 1.05, stance: scoped ? "scope" : "foot", down: false }
+    : { ...body, at: { x: s.x, y: s.y + 1.2, z: s.z }, gun: { x: s.x, y: s.y + 1.5 * p.rig.size, z: s.z }, v: { x: s.vx, y: s.vy, z: s.vz }, r: (s.flight ? 3 : 2.4) * p.rig.size, stance: s.flight ? "air" : "sled", down: s.dead > 0 };
 }
 function shotEffect(e: ShotEvent) {
   switch (e.kind) {
@@ -1509,7 +1510,7 @@ function readouts(i: number, p: Player) {
     ? (w.flying && clock < p.learn + 12 ? `Steer to spin · Forward or back to flip · ${kind === "touch" ? "Grab" : n.boost} to grab`
       : clock < p.learn ? `${hint.go} Push · ${hint.boost} Tuck · ${hint.brake} Slow · ${hint.drift} Jump`
       : w.speed < 2 ? `${hint.toss}  Take off skis` : "") : w.open ? `${kind === "touch" ? "Skis" : n.toss}  Put on skis` : "";
-  const todo = bout ? "" : [act && !job && !(w.skis && w.speed > 5) ? `${n.use}  ${act.text}` : "", skis, canSpy(p) && !job ? (spying ? (act ? "" : `${on && kind === "pad" ? "[R]" : controls.half(i) ? "[↑] [↓] [←] [→]" : "[W] [A] [S] [D]"} to look around, ${n.look} to put them away`) : `${n.look}  Binoculars`) : "", strayed(p) && !spying && !job && !(act && kind === "touch") && !hunt.carries(i) && !(w.skis && w.speed > 5) ? `${n.call}  Call your sled` : ""].filter(Boolean).join("     ");
+  const todo = bout ? "" : [act && !job && !(w.skis && w.speed > 5) ? `${n.use}  ${act.text}` : "", skis, canSpy(p) && !job ? (spying ? (act ? "" : `${on && kind === "pad" ? "[R]" : controls.half(i) ? "[↑] [↓] [←] [→]" : "[W] [A] [S] [D]"} to look around, ${n.look} to put them away`) : `${n.look}  Binoculars`) : "", strayed(p) && !spying && !job && !(act && kind === "touch") && !hunt.carries(i) && !(w.skis && w.speed > 5) ? `${n.call}  Call your sled` : ""].filter(Boolean).join(ACTION_GAP);
   const f = wings(p); p.hud.root.classList.toggle("aloft", !!f); const move = kind === "touch" ? "left thumb" : kind === "pad" ? "[L]" : controls.half(i) ? "[↑] [↓] [←] [→]" : "[W] [A] [S] [D]", sky = !f ? "" : clock < p.air ? `${move} to fly${kind === "touch" || kind === "pad" ? ", back to climb" : `, ${controls.half(i) ? "[↓]" : "[S]"} to climb`}, hold ${kind === "pad" ? n.go : kind === "touch" ? "Power" : controls.half(i) ? "[J]" : "[X]"} for speed, ${n.boost} to boost, ${kind === "touch" ? "Trick" : n.drift} while you steer to roll or loop` : sim.course ? "" : `${act ? `${n.use}  ${act.text}     ` : ""}${n.drift} three times to land`;
   const how = on && w.skis ? skis : spying ? todo : on ? `${kind === "pad" ? "[L]" : controls.half(i) ? "[↑] [↓] [←] [→]" : "[W] [A] [S] [D]"} to ${w.mount ? "ride" : "walk"}, ${n.drift} to jump, ${n.boost} to run` : `${n.go} to go, ${n.boost} to boost, ${n.toss} to throw a snowball${mode === "ride" && !p.borrowed ? `, ${n.drift} three times to fly` : ""}`;
   if (i === 0) offer = s.buried ? { text: "Dig!", does: "use" } : busy ? null : ask ? { text: "Call Tom Collins", does: "reset" } : act ? { text: act.text, does: "use" } : strayed(p) && !spying && !hunt.carries(i) ? { text: "Call your sled", does: "reset" } : null;
@@ -1563,7 +1564,7 @@ function advance(real: number) {
   if (mode === "race") sim.pace(); for (const e of sim.events.splice(0)) hear(e);
   if (mode === "race" && counted > 0) { const c = sim.phase === "grid" ? Math.ceil(sim.count) : 0; if (c < counted) { counted = c; audio.cue(c ? "count" : "go"); audio.voice([`tom.${["go", "one", "two", "three"][c]}.1`], 2); players.forEach((_, i) => say(i, c ? String(c) : "Go", "big")); if (!c) { intro = clock + 7; if (sim.course) players.forEach(p => (p.air = clock + 16)); tom.flag = "down"; } } }
   if (mode === "race" && !counted && players.length) tom.flag = sim.phase === "over" || sim.sleds.some(s => s.laps === sim.laps - 1 && world.track.length - s.along < 250) || players.some(p => p.sled.done) ? "wave" : "down";
-  if (mode === "ride" && counted === 4) { if (players.some(p => !p.walker.onFoot)) audio.cue("start", 0.55); counted = 0; intro = parkStart ? 0 : clock + 7; }
+  if (mode === "ride" && counted === 4) { if (players.some(p => !p.walker.onFoot)) audio.cue("start", 0.55); counted = 0; intro = parkStart ? 0 : clock + RIDE_HINT_SECONDS; }
   const a = acc / DT; tom.update(dt, a, clock, fx); players.forEach((p, i) => mishaps[i].settle(p.sled.dead > 0 || p.sled.buried || p.sos || p.thrown !== undefined || tom.helping(p.sled), clock)); for (const r of rivals) {
     const close = players.some(p => {
       const q = p.walker.onFoot ? p.walker : p.sled;
@@ -1804,7 +1805,7 @@ function draw(dt: number, hands: Hands[] = []) {
     }
     if (rescue) lamp(i, rescue, dark); else if (kitty.driver === i) lamp(i,kitty,dark); else if (w.onFoot && !w.mount && logbook.packs[i].light) {
     const a = p.zoom > .4 ? p.aim.yaw : w.facing;
-    lamps.pos[i].set(w.x, w.y + 1.65, w.z, 3);
+    lamps.pos[i].set(w.x, w.y + 1.25, w.z, 3);
     dir.set(Math.sin(a), -.23, -Math.cos(a)).normalize(); lamps.dir[i].set(dir.x, dir.y, dir.z, 0);
   } else if (dark > 0.1 && s.dead <= 0 && !w.onFoot) lamp(i, p.rig, dark); if (dark > 0.1 && players.length === 1 && kitty.group.visible && kitty.driver === null) lamp(1, kitty, dark); v.splash = w.onFoot && (w.indoors) ? 0 : p.visor; v.sonic = p.rig.shock?.power ?? 0; if (dt > 0) { const h = hands[i], back = !w.skis && !!h?.look; if (back || p.zoom > 0) p.gaze.clear(); else p.gaze.turn(h?.aimX ?? 0, h?.aimY ?? 0, w.onFoot ? (w.free ? 0 : w.speed) : s.flight?.v ?? speedOf(s), dt); if (rescue) {
       p.gaze.clear(); rangers.view(i, v.cam, aspect(i)); v.focus.copy(rescue.bed); v.vel.set(0,0,0); v.rush = v.heat = 0; v.snow = 1;
@@ -1820,7 +1821,7 @@ function draw(dt: number, hands: Hands[] = []) {
       v.cam.position.set(cx, Math.max(y + 9 - p.gaze.pitch * 9, height(world,cx,cz)+3), cz);
       v.cam.up.set(0,1,0); v.cam.lookAt(x, y+3, z); frame(v.cam, 60, aspect(i));
       v.focus.copy(kitty.at); v.vel.set(0,0,0); v.rush = v.heat = 0; v.snow = 1;
-    } else if (w.onFoot) { w.look(v.cam, dt, aspect(i), back, p.gaze); if (p.zoom > 0) { const c = Math.cos(p.aim.pitch); w.eyes(v.cam.position); v.cam.up.set(0, 1, 0); v.cam.lookAt(look.copy(v.cam.position).add(dir.set(Math.sin(p.aim.yaw) * c, Math.sin(p.aim.pitch), -Math.cos(p.aim.yaw) * c))); frame(v.cam, 56 - 44 * smooth(0, 1, p.zoom), aspect(i)); } v.focus.set(w.x, w.y, w.z); v.vel.set(w.vx, 0, w.vz); v.heat = 0; v.rush = w.skis ? clamp((w.speed - 14) / 45, 0, 0.45) : 0; v.snow = w.indoors ? 0 : 1; } else { v.snow = 1; v.rush = p.chase.update(p.rig.at, p.rig.yaw, s, dt, aspect(i), back, clock, sim.phase === "grid" ? smooth(0.9, 6.4, sim.count) : (p.swing += ((tom.saving(s) && s.parked ? 1 : 0) - p.swing) * damp(4.5, dt)) * 0.42, p.gaze); v.focus.copy(p.rig.at); v.vel.set(s.vx, 0, s.vz); v.snow = p.chase.inside ? 0 : 1; v.heat = clamp((s.heat - 0.6) * 2.5, 0, 1); } const f = wings(p); if (w.onFoot) p.sky.update(w, w.yaw, f, dt, aspect(i), back, p.gaze); else p.sky.update(p.rig.at, p.rig.yaw, f, dt, aspect(i), back, p.gaze); if (f) v.rush = Math.max(v.rush, f.rush); v.flash = p.flash; } });
+    } else if (w.onFoot) { w.look(v.cam, dt, aspect(i), back, p.gaze); if (p.zoom > 0) { const c = Math.cos(p.aim.pitch); w.eyes(v.cam.position); v.cam.up.set(0, 1, 0); v.cam.lookAt(look.copy(v.cam.position).add(dir.set(Math.sin(p.aim.yaw) * c, Math.sin(p.aim.pitch), -Math.cos(p.aim.yaw) * c))); frame(v.cam, 56 - 44 * smooth(0, 1, p.zoom), aspect(i)); } v.focus.set(w.x, w.y, w.z); v.vel.set(w.vx, 0, w.vz); v.heat = 0; v.rush = w.skis ? clamp((w.speed - 14) / 45, 0, 0.45) : 0; v.snow = w.indoors ? 0 : 1; } else { v.snow = 1; v.rush = p.chase.update(p.rig.at, p.rig.yaw, s, dt, aspect(i), back, clock, sim.phase === "grid" ? smooth(0.9, 6.4, sim.count) : (p.swing += ((tom.saving(s) && s.parked ? 1 : 0) - p.swing) * damp(4.5, dt)) * 0.42, p.gaze, p.rig.size); v.focus.copy(p.rig.at); v.vel.set(s.vx, 0, s.vz); v.snow = p.chase.inside ? 0 : 1; v.heat = clamp((s.heat - 0.6) * 2.5, 0, 1); } const f = wings(p); if (w.onFoot) p.sky.update(w, w.yaw, f, dt, aspect(i), back, p.gaze); else p.sky.update(p.rig.at, p.rig.yaw, f, dt, aspect(i), back, p.gaze); if (f) v.rush = Math.max(v.rush, f.rush); v.flash = p.flash; } });
   if (mode === "build") (duo ? booths : [booth]).forEach((b, i) => {
     const v = stage.views[i], c = b.group.position; if (b.stale) { b.stale = false; b.show(); } if (!(orbit.drag && orbit.seat === i) && b.tab === "sled") b.face += dt * 0.35; b.turn.rotation.y = b.face + (b.tab === "sled" ? 0 : Math.sin(clock * 0.6) * 0.3); b.zoom += ((b.tab === "sled" ? 1 : 0) - b.zoom) * damp(6, dt); v.flash = v.heat = v.rush = 0; v.vel.set(0, 0, 0); v.focus.copy(c); const far = 11 + b.zoom * 1.5; v.cam.position.set(c.x - far * 0.5, c.y + 4.4, c.z + far * 0.86); v.cam.up.set(0, 1, 0); v.cam.lookAt(c.x, c.y + 2.2, c.z);
     const form = ui.querySelectorAll(".build")[i]?.getBoundingClientRect();
@@ -1863,7 +1864,7 @@ function clearRiderView(i: number) {
   if (w.onFoot) return mode === "ride" && !w.skis && !w.flight && !w.indoors;
   return !!world.trees.width && (mode === "ride" || mode === "race") && !p.sled.flight;
 }
-function lamp(i: number, r: { at: THREE.Vector3; yaw: number }, dark = 1) { dir.set(Math.sin(r.yaw), -0.1, -Math.cos(r.yaw)).normalize(); lamps.pos[i].set(r.at.x + dir.x * 2.8, r.at.y + 1.3, r.at.z + dir.z * 2.8, 2.4 * dark); lamps.dir[i].set(dir.x, dir.y, dir.z, 0); }
+function lamp(i: number, r: { at: THREE.Vector3; yaw: number; size?: number }, dark = 1) { const size = r.size ?? 1; dir.set(Math.sin(r.yaw), -0.1, -Math.cos(r.yaw)).normalize(); lamps.pos[i].set(r.at.x + dir.x * 2.8 * size, r.at.y + 1.3 * size, r.at.z + dir.z * 2.8 * size, 2.4 * dark); lamps.dir[i].set(dir.x, dir.y, dir.z, 0); }
 
 /** A fixed camera for taking pictures of the game (tools/play.ts); null in play. */
 let pose: { from: [number, number, number]; at: [number, number, number]; fov: number } | null = null;

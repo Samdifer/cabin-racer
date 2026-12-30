@@ -1,4 +1,5 @@
 /** Who rides, what they wear and what they ride. Plain data, so it can be saved, checked and tested without drawing anything. */
+export const STANDING = 0.52;
 export const FIGURES = { classic: "Rider", kid: "Kid", robot: "Robot", bones: "Skeleton", bear: "Bear suit" } as const;
 export const HATS = { helmet: "Helmet", beanie: "Beanie", cowboy: "Cowboy hat", trapper: "Trapper", cap: "Cap", short: "Short hair", long: "Long hair", bun: "Bun" } as const;
 export const FACES = { smile: "Smile", goggles: "Goggles", shades: "Shades", moustache: "Moustache", beard: "Beard" } as const;

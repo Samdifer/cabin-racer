@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import { saddleHorse } from "./horse";
 import { outdoor, plastic } from "./light";
 import { glowMat, sign } from "./props";
@@ -197,7 +197,7 @@ export class Lodge {
     const rest = new THREE.LOD(); rest.addLevel(indoors, 0); rest.addLevel(new THREE.Object3D(), 90); home.add(rest);
     const fire = new Build(); for (const [x, z, r, h] of [[0, 0, 0.3, 1], [-0.08, 0.36, 0.2, 0.66], [0.06, -0.34, 0.22, 0.74]]) fire.round(x, 0, z, r, 0, h, 7, 0xffffff); this.flame = mesh(fire, glowMat(0xff7a1c, 2.6), false); this.flame.position.set(HALF_WIDTH - 1.25, FLOOR + 0.55, FIRE.z);
     const room = mesh(rooms, warm); room.castShadow = false; indoors.add(room, mesh(lamps, bulb, false), this.flame);
-    for (const [x, z, yaw, coat, hair] of [[-15.6, 0.9, -Math.PI / 2, 0x8a2f2a, 0x3a2a1f], [6, -5.8, Math.PI, WHITE, 0xd9b45a]]) { const who = new THREE.Mesh(person({ ...LORETTA, coat, hair }, "stand"), warm); who.position.set(x, FLOOR, z); who.rotation.y = yaw; who.scale.setScalar(0.72); indoors.add(who); }
+    for (const [x, z, yaw, coat, hair] of [[-15.6, 0.9, -Math.PI / 2, 0x8a2f2a, 0x3a2a1f], [6, -5.8, Math.PI, WHITE, 0xd9b45a]]) { const who = new THREE.Mesh(person({ ...LORETTA, coat, hair }, "stand"), warm); who.position.set(x, FLOOR, z); who.rotation.y = yaw; who.scale.setScalar(STANDING); indoors.add(who); }
 
     home.add(board("STEAMBOAT LAKE OUTPOST", "", "#f4f1e6", "#184f38", 9.8, -11, 9.86, HALF_DEPTH + 0.46), board("GENERAL STORE", "FISHING GEAR  ·  HOT CHOCOLATE", "#c4161f", "#fff6e0", 5.8, -11.4, 4.44, HALF_DEPTH + 0.4), board("RESTAURANT", "BURGERS  ·  STEAKS", "#c4161f", "#fff6e0", 7, 11, 7.24, HALF_DEPTH + 0.44), board("‹ STORE   ·   RESTAURANT ›", "", "#184f38", "#fff6e0", 5.4, 0, 5.86, 12.12));
     indoors.add(board("GENERAL STORE", "", "#184f38", "#fff6e0", 4.2, DIVIDER_X + 0.23, 4.72, 4.4, Math.PI / 2, 0.45), board("RESTAURANT", "", "#c4161f", "#fff6e0", 4.2, 6, 4.75, -4.3, 0, 0.45), board("PAY HERE", "COCOA  ·  FISHING RODS", "#184f38", "#fff6e0", 3.6, -16.9, 4.75, -0.4, Math.PI / 2, 0.45), board("ORDER HERE", "BURGER  ·  CHILI  ·  PIE  ·  COCOA", "#20262f", "#fff6e0", 4.4, 7.1, 3.75, -7.36, 0, 0.45), board("LIVE MUSIC", "", "#20262f", "#ffd37a", 3, 15.1, 3.4, -6.86, 0, 0.45));

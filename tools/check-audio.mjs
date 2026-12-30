@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright-core";
+import { silence } from "./silence.ts";
 import { strict as assert } from "node:assert";
 import { writeFileSync, mkdirSync } from "node:fs";
 const mobile = process.env.BROWSER === "webkit";
@@ -8,6 +9,7 @@ page.setDefaultTimeout(20000);
 const errors = [];
 page.on("pageerror", e => errors.push(e.message));
 page.on("console", m => {if(m.type()==="error" || /No recording|Recordings unreadable/.test(m.text())) errors.push(m.text().slice(0,200))});
+await silence(page);
 await page.addInitScript(() => {
   const probe = window.probe = {played:[], live:[], chunks:[],oscillators:0};
   const oscillator = BaseAudioContext.prototype.createOscillator;
@@ -134,6 +136,7 @@ try {
   await click("#lobby-settings");
   await click("#audio-options > summary");
   await page.waitForFunction('probe.ctx?.state==="running"');
+  if (mobile) assert(await js("probe.ctx.destination instanceof MediaStreamAudioDestinationNode"), "WebKit test audio escaped the silent stream");
   if(process.env.PART==="horses") { await horses(); assert.deepEqual(errors,[]); await browser.close(); process.exit(0); }
   await click("#how > summary");
   await check("menu",["menu","flakes"]);

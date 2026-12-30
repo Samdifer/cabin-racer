@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
+import { seatBase, STANDING } from "./figure";
 import type { Place } from "./levels";
 import { plastic } from "./light";
 import type { Mount } from "./horse";
@@ -50,7 +51,7 @@ export class Species {
 type Encounter = { kind: "wild" } | { kind: "wrestling"; human: number; presses: number; left: number; heave: number } | { kind: "mounted" } | { kind: "released" };
 export const TAPS = { moose: 16, bear: 8 } as const;
 export const BOUT = 5, REACH = 5, LEAVE = 7;
-const BEAST = { moose: { name: "the moose", r: 2.1, seat: 2.67, gait: 0.8, swing: 0.34, sway: 0.02, rear: 0.12, heave: 0.45, cry: "snort" }, bear: { name: "the bear", r: 1.8, seat: 1.72, gait: 1.3, swing: 0.5, sway: 0.06, rear: 0.4, heave: 0.6, cry: "roar" } } as const;
+const BEAST = { moose: { name: "the moose", r: 2.1, seat: seatBase(3.5), gait: 0.8, swing: 0.34, sway: 0.02, rear: 0.12, heave: 0.45, cry: "snort" }, bear: { name: "the bear", r: 1.8, seat: seatBase(2.55), gait: 1.3, swing: 0.5, sway: 0.06, rear: 0.4, heave: 0.6, cry: "roar" } } as const;
 const CUB = 0.9;
 interface Crosser extends Mount { kind: "moose" | "bear"; state: Encounter; i: number; far: number; across: number; dir: 1 | -1; wait: number; paused: boolean; rear: number; up: number; calm: number; at: number; solid: Circle; cubs: { at: number; x: number; z: number; yaw: number; stride: number; solid: Circle }[] }
 interface Herd { home: Place; x: number; z: number; vx: number; vz: number; calm: number; all: { x: number; z: number; vx: number; vz: number; ox: number; oz: number; yaw: number; stride: number; hop: number }[]; first: number }
@@ -189,7 +190,7 @@ export class Wildlife {
   private ski(s: Skier, dt: number, movers: Mover[]) {
     if (s.gone > 0) s.gone -= dt; else if (s.up) { s.d -= 7 * dt; if (s.d <= 0) { s.d = 0; s.up = false; } } else { s.d += 13 * dt; if (s.d >= s.long) { s.d = s.long; s.up = true; } }
     const at = (d: number): Place => { const r = s.run; let i = 1; while (i < r.length - 1 && r[i].d < d) i++; const a = r[i - 1], b = r[i], L = b.d - a.d || 1, k = (d - a.d) / L, dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, off = s.up ? 9 : Math.sin(d / 8 + s.phase) * 5.5; return [a.x + (b.x - a.x) * k - dz * off, a.z + (b.z - a.z) * k + dx * off]; };
-    const [x, z] = at(s.d), [fx, fz] = at(s.d + (s.up ? -1.5 : 1.5)), l = Math.hypot(fx - x, fz - z) || 1, y = height(this.w, x, z), want = Math.atan2(fx - x, -(fz - z)), size = s.gone > 0 ? 0 : 0.8; if (s.gone <= 0) { s.x = x; s.z = z; } s.yaw = dt ? s.yaw + wrapAngle(want - s.yaw) * damp(9, dt) : want; s.solid.x = x; s.solid.z = z; s.solid.r = s.gone > 0 ? -9 : 1; this.meet("skiers", x, z, movers, 70);
+    const [x, z] = at(s.d), [fx, fz] = at(s.d + (s.up ? -1.5 : 1.5)), l = Math.hypot(fx - x, fz - z) || 1, y = height(this.w, x, z), want = Math.atan2(fx - x, -(fz - z)), size = s.gone > 0 ? 0 : STANDING; if (s.gone <= 0) { s.x = x; s.z = z; } s.yaw = dt ? s.yaw + wrapAngle(want - s.yaw) * damp(9, dt) : want; s.solid.x = x; s.solid.z = z; s.solid.r = s.gone > 0 ? -9 : 1; this.meet("skiers", x, z, movers, 70);
     const tip = Math.atan2(height(this.w, x + ((fx - x) / l) * 1.6, z + ((fz - z) / l) * 1.6) - y, 1.6), m = M.compose(P.set(x, y + 0.12, z), Q.setFromEuler(E.set(tip, -s.yaw, s.up ? 0 : Math.cos(s.d / 8 + s.phase) * 0.28, "YXZ")), S.setScalar(size)); this.men[s.coat]?.setMatrixAt(s.coatAt, m); this.skis?.setMatrixAt(s.at, m);
   }
 }

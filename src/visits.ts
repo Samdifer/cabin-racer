@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Door } from "./address";
-import { person } from "./figure";
+import { person, seatBase, STANDING } from "./figure";
 import type { Fixture, FixtureKind, FloorPlan, Furnish, Interior, PlanRoom, Point, Pose } from "./floorPlan";
 import { Gaze, tilt } from "./gaze";
 import type { Neighbor } from "./neighbors";
@@ -9,9 +9,9 @@ import type { Look } from "./rider";
 import type { Input } from "./sim";
 import { bearing, clamp, damp, follow, wrapAngle } from "./util";
 
-const SIZE = 0.7, R = 0.5, REACH = 2.4;
-const HIP = 1.15 * SIZE;
-const HEAD = 2, LENS = 0.7, LOW = 0.6, HIGH = 4.3;
+const R = 0.5, REACH = 2.4;
+const CUSHION_DROP = 0.2;
+const HEAD = 1.55, LENS = 0.7, LOW = 0.6, HIGH = 4.3;
 const USES: readonly FixtureKind[] = ["exit", "host", "fire", "fridge", "range"];
 const BODY = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, flatShading: true });
 
@@ -53,10 +53,10 @@ class Guest implements Stay {
   private pace = 0; private spin = 0; private stride = 0; private dual = false; private back = false; private gaze = new Gaze(); private camYaw: number; private wasYaw: number; private away = 0; private lag = new THREE.Vector3(); private readonly eye = new THREE.Vector3(); private readonly aim = new THREE.Vector3(); private near = false;
   constructor(readonly room: Room, readonly door: Door, private readonly look: Look, at: Pose) {
     this.plan = room.plan; this.host = room.host; this.pose = { ...push(room.plan, room.solids, at, R), yaw: at.yaw }; this.camYaw = this.wasYaw = at.yaw;
-    this.mesh = new THREE.Mesh(undefined, BODY); this.mesh.scale.setScalar(SIZE); this.mesh.rotation.order = "YXZ"; this.mesh.castShadow = true; this.place(); this.film(0, true);
+    this.mesh = new THREE.Mesh(undefined, BODY); this.mesh.scale.setScalar(STANDING); this.mesh.rotation.order = "YXZ"; this.mesh.castShadow = true; this.place(); this.film(0, true);
   }
   private get at(): Pose { return this.seat ?? this.pose; }
-  private get lift() { return this.seat ? Math.max(0, this.seat.height - HIP) : 0; }
+  private get lift() { return this.seat ? Math.max(0, seatBase(this.seat.height - CUSHION_DROP)) : 0; }
   private get loose() { return this.dual && !this.seat; }
   private place() {
     const { x, z, yaw } = this.at, gait = Math.min(1, this.speed / 5), stance = this.seat ? "rest" : "stand";

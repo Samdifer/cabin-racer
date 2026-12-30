@@ -95,7 +95,7 @@ test("two riders racing for one chair: the first gets it, and it is free again a
 });
 test("sitting puts the hips on the chair facing its way, holds you there, and standing up gives the old spot back", () => {
   const { visits: v, scenes } = at(-3, -0.3, 0.4), c = pick(v, "chair"), was = { ...v.get(0)!.pose }, body = scenes.get("a")!.children.find(o => o instanceof Mesh) as Mesh, standing = body.geometry; c.yaw = 1; v.sit(0, c); go(v, 0, { throttle: 1, steer: 1 }, 1);
-  expect(body.position.x).toBe(c.x); expect(body.position.z).toBe(c.z); expect(body.position.y + 1.15 * 0.7).toBeCloseTo(0.805, 2); expect(body.rotation.y).toBe(-1); expect(body.geometry).not.toBe(standing); expect(body.scale.x).toBe(0.7);
+  expect(body.position.x).toBe(c.x); expect(body.position.z).toBe(c.z); expect(body.position.y + 0.87 * body.scale.y).toBeCloseTo(0.6, 2); expect(body.rotation.y).toBe(-1); expect(body.geometry).not.toBe(standing); expect(body.scale.x).toBe(0.52);
   v.stand(0); expect(v.get(0)!.pose).toEqual(was); expect(v.get(0)!.seat).toBeUndefined(); expect(body.position.x).toBe(was.x); expect(body.geometry).toBe(standing); v.stand(0); go(v, 0, { brake: 1 }, 0.5); expect(v.get(0)!.pose.z).toBeGreaterThan(was.z + 0.5);
 });
 test("one room for two at the same address, gone with the last of them, whoever goes first", () => {

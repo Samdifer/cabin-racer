@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Building } from "./address";
 import { Build } from "./build";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import type { Fixture, Furnish } from "./floorPlan";
 import type { Neighbor } from "./neighbors";
 import { DOOR, design, planRoom, roll, type Side, type Style, WALL, WINDOW } from "./roomLayouts";
@@ -76,6 +76,7 @@ const DRAW: Record<Style, Draw> = {
   },
   chair(b, _g, _w, _d, c) {
     for (const x of [-0.34, 0.34]) b.box(x, 0, -0.32, 0.1, 0.5, 0.1, c.dark).box(x, 0, 0.39, 0.1, 1.62, 0.1, c.dark); b.box(0, 0.46, 0.02, 0.84, 0.08, 0.84, c.wood).box(0, 0.54, -0.02, 0.72, 0.06, 0.68, c.accent);
+    b.box(0, 0.065, -0.38, 0.8, 0.07, 0.14, c.dark);
     b.box(0, 1.4, 0.4, 0.84, 0.24, 0.08, c.wood).box(0, 0.94, 0.4, 0.62, 0.12, 0.06, c.wood); for (const x of [-0.2, 0, 0.2]) b.box(x, 0.6, 0.4, 0.08, 0.82, 0.04, c.pale);
   },
   fridge(b, g, w, d) {
@@ -174,7 +175,7 @@ const HATS = ["beanie", "cap", "short", "long", "bun", "cowboy", "trapper"] as c
 const OUTFIT: Partial<Record<Building, "overalls" | "waistcoat" | "snowsuit" | "jacket" | "puffer">> = { butcher: "overalls", workshop: "overalls", stable: "overalls", inn: "waistcoat", store: "waistcoat", station: "snowsuit", visitor: "jacket", lookout: "jacket", marina: "puffer" };
 function local(host: Neighbor, kind: Building) {
   const n = [...host.id].reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) | 0, 7), of = <T>(a: readonly T[], salt: number) => a[Math.floor(hash2(n, salt) * a.length)];
-  return person({ figure: "classic", hat: of(HATS, 1), face: "smile", outfit: OUTFIT[kind] ?? of(["flannel", "jacket", "puffer"] as const, 2), extra: of(["none", "scarf", "none"] as const, 3), skin: of(SKIN, 4), hair: of(HAIR, 5), hatColor: of([0x2b3a55, 0x7a4b2c, 0xeef1f5, 0x5e3921], 6), coat: host.color, legs: of([0x2b3a55, 0x4a3a2c, 0x3b4048], 7), accent: 0xf3ead6 }, "stand").scale(0.7, 0.7, 0.7);
+  return person({ figure: "classic", hat: of(HATS, 1), face: "smile", outfit: OUTFIT[kind] ?? of(["flannel", "jacket", "puffer"] as const, 2), extra: of(["none", "scarf", "none"] as const, 3), skin: of(SKIN, 4), hair: of(HAIR, 5), hatColor: of([0x2b3a55, 0x7a4b2c, 0xeef1f5, 0x5e3921], 6), coat: host.color, legs: of([0x2b3a55, 0x4a3a2c, 0x3b4048], 7), accent: 0xf3ead6 }, "stand").scale(STANDING, STANDING, STANDING);
 }
 
 export const furnish: Furnish = (building, plan, host) => {

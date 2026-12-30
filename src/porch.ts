@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import { plastic } from "./light";
 import { BOB, DODY } from "./rider";
 
@@ -39,7 +39,7 @@ export class Porch {
     const jobs = new Build(); board(jobs); const wall = new THREE.Mesh(jobs.geometry(), plastic()); wall.castShadow = wall.receiveShadow = true; this.group.add(wall);
     [[BOB, 0xa3222b, 0x23272f] as const, [DODY, 0x0d7f86, 0xf2a900] as const].forEach(([look, a, c], i) => {
       const b = new Build(); chair(b); blanket(b, a, c); const g = new THREE.Group(); for (const geo of [b.geometry(), person(look, "rest")]) { const m = new THREE.Mesh(geo, plastic()); m.castShadow = m.receiveShadow = true; g.add(m); }
-      g.scale.setScalar(0.7); g.position.set(CHAIRS[i], FLOOR, PORCH_Z); g.rotation.y = i ? 0.16 : -0.1; g.rotation.order = "YXZ"; this.group.add(g); this.seats.push({ chair: g, beat: i * 2.1 });
+      g.scale.setScalar(STANDING); g.position.set(CHAIRS[i], FLOOR, PORCH_Z); g.rotation.y = i ? 0.16 : -0.1; g.rotation.order = "YXZ"; this.group.add(g); this.seats.push({ chair: g, beat: i * 2.1 });
     });
   }
   /** They rock a little faster when a sled goes by. */

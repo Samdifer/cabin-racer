@@ -326,6 +326,7 @@ const b = await chromium.launch({
     "--enable-gpu",
     "--ignore-gpu-blocklist",
     "--autoplay-policy=no-user-gesture-required",
+    "--mute-audio",
   ],
 });
 

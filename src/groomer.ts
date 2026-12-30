@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import type { Fx } from "./fx";
 import { plastic, shared } from "./light";
 import { glowMat } from "./props";
@@ -34,10 +34,10 @@ export class Groomer {
   private body = new THREE.Group(); private belts: THREE.InstancedMesh; private beacon = glowMat(0xff8a1a, 3); private work = glowMat(0xfff0d0, 2); private cord: THREE.Mesh; /** Left and right belt. */ private rolled = [0, 0]; private fresh = 0; private hush = 0; private dust = 0; private laid = -1e9;
   /** `path` is where an avalanche can come down, as an index of the trail. */
   constructor(private w: World, private path: number | null) {
-    const solid = new THREE.Mesh(shape(), plastic()), driver = new THREE.Mesh(person(DRIVER, "ride"), plastic()), glass = new THREE.Mesh(panes(), new THREE.MeshStandardMaterial({ flatShading: true, color: 0x9fc4d8, transparent: true, opacity: 0.24, roughness: 0.1, depthWrite: false })); driver.position.set(0, 2.75, -0.5);
+    const solid = new THREE.Mesh(shape(), plastic()), driver = new THREE.Mesh(person(DRIVER, "ride"), plastic()), glass = new THREE.Mesh(panes(), new THREE.MeshStandardMaterial({ flatShading: true, color: 0x9fc4d8, transparent: true, opacity: 0.24, roughness: 0.1, depthWrite: false })); driver.position.set(0, 3.28, -0.8); driver.scale.setScalar(STANDING);
     const lights = new Build(); for (const x of [-1.6, -0.6, 0.6, 1.6]) lights.box(x, 6.15, -2.35, 0.6, 0.34, 0.2, 0xffffff); for (const x of [-1.5, 1.5]) lights.box(x, 3.9, 3.86, 0.5, 0.34, 0.14, 0xffffff).box(x, 2.3, -3.02, 0.6, 0.4, 0.14, 0xffffff); const top = new Build().round(1.4, 6.35, 0.2, 0.34, 0.26, 0.55, 8, 0xffffff);
     this.belts = new THREE.InstancedMesh(new THREE.BoxGeometry(1.62, 0.16, 0.2), plastic({ color: STEEL }), CLEATS * 2); this.belts.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 5);
-    this.seat = driver; this.blade.position.set(0, 1, -2.9); this.tiller.position.set(0, 1.2, 3); this.out.scale.setScalar(0.7); this.body.add(solid, driver, glass, this.blade, this.pile, this.tiller, new THREE.Mesh(lights.geometry(), this.work), new THREE.Mesh(top.geometry(), this.beacon), this.belts); for (const m of [solid, driver, this.belts, this.blade, this.pile, this.tiller, this.out]) m.castShadow = m.receiveShadow = true;
+    this.seat = driver; this.blade.position.set(0, 1, -2.9); this.tiller.position.set(0, 1.2, 3); this.out.scale.setScalar(STANDING); this.body.add(solid, driver, glass, this.blade, this.pile, this.tiller, new THREE.Mesh(lights.geometry(), this.work), new THREE.Mesh(top.geometry(), this.beacon), this.belts); for (const m of [solid, driver, this.belts, this.blade, this.pile, this.tiller, this.out]) m.castShadow = m.receiveShadow = true;
     const g = new THREE.BufferGeometry(), idx: number[] = [], rows = Math.ceil(FRESH / ROW), row = ACROSS + 1; for (let i = 0; i < rows; i++) for (let k = 0; k < ACROSS; k++) { const o = i * row + k; idx.push(o, o + 1, o + row, o + 1, o + row + 1, o + row); }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array((rows + 1) * row * 3), 3)); g.setAttribute("lay", new THREE.BufferAttribute(new Float32Array((rows + 1) * row * 2), 2)); g.setIndex(idx);
     this.cord = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { night: shared.night }, vertexShader: "attribute vec2 lay; varying vec2 v; void main(){ v = lay; vec3 p = position; p.y += distance(p,cameraPosition)*.0035; /* as the ribbon it lies on */ gl_Position = projectionMatrix*viewMatrix*vec4(p,1.); }", fragmentShader: "uniform float night; varying vec2 v; void main(){ float c = v.x*2.4, sharp = 1.-smoothstep(.25,.7,fwidth(c)), rib = smoothstep(.35,.65,abs(fract(c)-.5)*2.), edge = 1.-smoothstep(2.35,2.6,abs(v.x)); gl_FragColor = vec4(mix(vec3(.30,.42,.68),vec3(.02,.04,.12),night), mix(.2,rib*.5,sharp)*edge*v.y); }" })); this.cord.frustumCulled = false; this.cord.renderOrder = 1;

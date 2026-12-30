@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { plastic } from "./light";
 import { calf } from "./calf";
+import { STANDING } from "./figure";
 import { figure, glowMat } from "./props";
 import { damp } from "./util";
 import { gateHalf } from "./track";
@@ -24,7 +25,7 @@ export class Calves {
   take(x: number, y: number, z: number) { const s = this.spots.find(q => !q.found && Math.hypot(q.x - x, q.z - z) < (q.what === "Inside the cabin" ? 1.7 : 4) && Math.abs(q.y - y) < 6); if (s) { s.found = true; s.mesh.visible = false; } return s; }
 }
 
-const CM = new THREE.Matrix4(), CQ = new THREE.Quaternion(), CUP = new THREE.Vector3(0, 1, 0), CP = new THREE.Vector3(), CONE = new THREE.Vector3(0.8, 0.8, 0.8);
+const CM = new THREE.Matrix4(), CQ = new THREE.Quaternion(), CUP = new THREE.Vector3(0, 1, 0), CP = new THREE.Vector3(), CONE = new THREE.Vector3(STANDING, STANDING, STANDING);
 /** The crowd at the start gate. They bounce when somebody comes and jump clear when somebody comes at them. */
 export class Crowd {
   readonly group = new THREE.Group(); private people: { x: number; z: number; ox: number; oz: number; out: number; yaw: number; beat: number; mesh: THREE.InstancedMesh; at: number }[] = []; private cx = 0; private cz = 0; private settled = false;

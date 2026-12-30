@@ -38,6 +38,13 @@ const PLAY = ["go-race", "go-ride", "go-quick", "choose-course", "choose-start",
 const MODES = ["go-prix", "go-rings", "go-ski", "go-school", "go-cabin"];
 const TABS = ["lobby-play", "rider0", "lobby-logbook", "lobby-settings"];
 
+test("the main menu points riders to Wildlife before they open the logbook", () => {
+  const g = lobby({ players: 2 });
+  expect(g.text("lobby-logbook")).toContain("Wildlife");
+  g.click("lobby-logbook");
+  expect(g.get("book-1")).toBeDefined();
+});
+
 test("Play starts in one click and each page has its own controls and back target", () => {
   const g = lobby({ track: "real", players: 2 }), WHERE = {
     "": PLAY, "choose-course": ["track-canyon"], "choose-start": ["start-cabin"], "choose-route": ["route-road"],

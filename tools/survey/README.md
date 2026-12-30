@@ -55,6 +55,14 @@ bun tools/postcards.mjs real sand
 bun tools/pack.ts
 ```
 
+## The Quay and the road to Sand Mountain
+
+[The building and driveway table](../../src/quay.ts) adds 165 footprints to Whole Valley Realistic. It covers The Quay, Windward, Leeward, nearby ranches, the western approach to Forest Road 42 and the County Road 62 corridor toward Clark. The game adds these records after the original 585 buildings to keep their door IDs stable. To extend the table, append a row in local east and north metres. The yaw turns the front wall from south toward east in the game’s coordinate system. Width follows the main ridge. Depth, eave height and roof rise are in metres. Closely spaced buildings can share a yard by specifying the same elevation sample point in the optional final column.
+
+We compared [Overture Maps Buildings](https://docs.overturemaps.org/attribution/) from the 2026-12-16.0 release, including Microsoft building footprints and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), with [FEMA and Oak Ridge National Laboratory USA Structures](https://www.arcgis.com/home/item.html?id=0ec8512ad21e4bb987d7e848d14e7e24) and [USDA NAIP aerial imagery via USGS](https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer). The derived table is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+We fitted rectangular plans to visible roofs, removed duplicate shapes and adjusted a few positions for passing room. The roads and drives are game routes. Roof colours, wall styles, entrances, interiors and heights are approximations. Forty-eight roofs incorporate an estimated height from the source data. Tree cover and the age of the imagery can hide recent buildings. The game includes no aerial images, addresses or owner records.
+
 ## Sources and limits
 
 - [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) provides bare ground in metres above NAVD88. The Northwest Colorado project (2020–21) supplied all 1 m elevations for this build. The 2024 gap survey is a fallback when a source tile has missing cells. The builder averages them into 2.5 m samples, then fits the game grids at true height. The race keeps its own jumps. Only the marked game climbs have graded approaches to the south summit.

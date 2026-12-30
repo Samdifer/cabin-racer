@@ -3,37 +3,27 @@ import { parkRails, type ParkRail } from "./chairlift";
 import { Cabin } from "./cabin";
 import type { Lodge } from "./lodge";
 import { plastic } from "./light";
-import { person, type Pose } from "./figure";
+import { person, type Pose, seatBase, STANDING } from "./figure";
 import type { Look } from "./rider";
 import { Flight } from "./flight";
 import { Freestyle, type Landing } from "./freestyle";
 import { clearFloor, HEADROOM, isGarage } from "./garage";
-import { AHEAD, tilt } from "./gaze";
+import { AHEAD, tilt, toHouse, type ViewBox } from "./gaze";
 import { type Mount, SADDLE } from "./horse";
 import type { Input } from "./sim";
 import { clamp, damp, follow, smooth, wrapAngle } from "./util";
 import { frame, shape } from "./rig";
 import { wing, WING } from "./steed";
 import { CHAIRS, PORCH_Z } from "./porch";
-import { edge, height, type House, ICE, key, kindAt, wall, type World } from "./world";
+import { edge, height, ICE, key, kindAt, wall, type World } from "./world";
 
-const SIZE = 0.7, R = 0.5, BODY = plastic();
+const R = 0.5, BODY = plastic();
 /** The stove and the two rocking chairs, in cabin metres: x, z and how close you get. */
 const FURNITURE = [[2.8, 2, 1.6], ...CHAIRS.map(x => [x, PORCH_Z, 1.35])];
 /** On skis: gravity, how fast a push or skating gets you on the flat, and how hard you may hit a tree and stay up. */
 const G = 18, PUSH = 11, STAND = 10;
 const EDGE = 70;
-const RIDGE = 10.6, CLEAR = 0.5, CLOSE = 2.5;
-export type ViewBox = Pick<House, "x" | "y" | "z" | "yaw" | "w" | "d"> & { halfHeight?: number; open?: () => boolean };
-function toHouse(h: ViewBox, from: THREE.Vector3, dir: THREE.Vector3) {
-  const c = Math.cos(h.yaw), s = Math.sin(h.yaw), x = from.x - h.x, z = from.z - h.z; let enter = -Infinity, leave = Infinity;
-  for (const [p, d, half] of [[x * c - z * s, dir.x * c - dir.z * s, h.w / 2], [x * s + z * c, dir.x * s + dir.z * c, h.d / 2], [from.y - h.y, dir.y, h.halfHeight ?? RIDGE]]) {
-    const gap = Math.abs(p) - half, r = half + (gap > 0 ? Math.min(CLEAR, gap / 2) : CLEAR);
-    if (Math.abs(d) < 1e-9) { if (Math.abs(p) >= r) return Infinity; continue; }
-    enter = Math.max(enter, -p / d - r / Math.abs(d)); leave = Math.min(leave, -p / d + r / Math.abs(d));
-  }
-  return enter > 0 && enter <= leave ? enter : Infinity;
-}
+const CLOSE = 2.5;
 /** A rider on foot. Turns with left and right, walks with forward and back, hops with the drift key. With two sticks (`dual`) the right one turns the view and the left one walks wherever you point it on the screen. On skis the hill does the work. */
 export class Walker {
   x = 0; y = 0; z = 0; yaw = 0; vy = 0; private pace = 0; private stride = 0; private spin = 0; private pressed = false; readonly mesh: THREE.Mesh; onFoot = false; private ground = true; private seg = new THREE.Line3(); private box = new THREE.Box3(); private ray = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0)); private feet: THREE.BufferGeometry; private skier: (pose?: "ski"|"grab"|"tuck"|"rest") => THREE.BufferGeometry; private rider: () => THREE.BufferGeometry; /** The horse, bear or moose under this walker. */ mount: Mount | null = null; /** That horse, flying. */ flight: Flight | null = null; /** What it flew into, until somebody looks. */ struck: Flight["hit"] = null; private wings: THREE.Mesh[] | null = null; /** Playing with a controller. */ dual = false; strafing = false; private side = 0;
@@ -51,12 +41,12 @@ export class Walker {
   /** Skis on the feet, and how fast they go. */ skis = false; vx = 0; vz = 0; /** Seconds until you are back up after a fall. */ down = 0; /** How hard the edges bite, 0 to 1. */ carve = 0; private climb = 0; private tilt = 0; private lean = 0; private t = 0; /** How long this fall lasts. */ private flat = 1.5;
   /** What just happened on skis; whoever reads it sets it back to null. */ event: { name: "fall" | "land" | "off"; power: number } | null = null;
   constructor(private w: World, private cabin: Cabin, private huts: { x: number; z: number; r: number }[], look: Look, stance: Pose = "stand", private lodge?: Lodge) { this.rails = w.level.route ? parkRails(w) : []; this.lumps = [{ x: 0, z: 0, r: 18 }, ...huts, ...(lodge?.solids ?? [])]; this.feet = shape(`${stance} ${JSON.stringify(look)}`, () => person(look, stance)); const poses: Record<string,THREE.BufferGeometry> = {};
-    this.skier = (pose = "ski") => poses[pose] ??= shape(pose + " " + JSON.stringify(look), () => person(look,pose)); this.rider = () => shape(`ride ${JSON.stringify(look)}`, () => person(look, "ride")); this.mesh = new THREE.Mesh(this.feet, BODY); this.mesh.rotation.order = "YXZ"; this.mesh.scale.setScalar(SIZE); this.mesh.castShadow = true; this.mesh.visible = false; }
+    this.skier = (pose = "ski") => poses[pose] ??= shape(pose + " " + JSON.stringify(look), () => person(look,pose)); this.rider = () => shape(`ride ${JSON.stringify(look)}`, () => person(look, "ride")); this.mesh = new THREE.Mesh(this.feet, BODY); this.mesh.rotation.order = "YXZ"; this.mesh.scale.setScalar(STANDING); this.mesh.castShadow = true; this.mesh.visible = false; }
   private readonly lumps: { x:number; z:number; r:number }[];
   sit(x:number, y:number, z:number, yaw:number) {
     this.x = x; this.y = y; this.z = z; this.face(yaw);
     this.mesh.geometry = this.skier("rest");
-    this.mesh.position.set(x,y,z); this.mesh.rotation.set(0,-yaw,0);
+    this.mesh.position.set(x,y + seatBase(0.61),z); this.mesh.rotation.set(0,-yaw,0);
   }
   put(x: number, z: number, yaw: number, y = -1e9) { this.sheltered?.(); this.sheltered = undefined; this.saddle(null); this.mesh.geometry = this.feet; this.yaw = yaw; this.y = Math.max(y, height(this.w, x, z)); [this.x, this.z] = clearFloor(x, this.y - this.cabin.y, z); this.vy = this.pace = this.side = this.spin = 0; this.ground = true; this.onFoot = this.mesh.visible = true; this.ski(false); this.fresh = true; }
   /** Get on a mount, or off to its left. */
@@ -123,8 +113,8 @@ export class Walker {
   }
   /** A farm horse has wings only while it flies. */
   private spread(k: number) {
-    if (!this.wings) { if (!k) return; const g = shape("wing", wing); this.wings = [-1, 1].map(s => { const m = new THREE.Mesh(g, WING); m.position.set((s * 0.42) / SIZE, 0.6 / SIZE, -0.5 / SIZE); m.renderOrder = 6; this.mesh.add(m); return m; }); }
-    this.wings.forEach((m, i) => { const s = i ? 1 : -1; m.visible = k > 0; m.scale.set((s * k) / SIZE, k / SIZE, k / SIZE); m.rotation.set(0, s * 0.1, s * (0.42 + Math.sin(this.t * 9) * 0.3)); });
+    if (!this.wings) { if (!k) return; const g = shape("wing", wing); this.wings = [-1, 1].map(s => { const m = new THREE.Mesh(g, WING); m.position.set((s * 0.42) / STANDING, 0.6 / STANDING, -0.5 / STANDING); m.renderOrder = 6; this.mesh.add(m); return m; }); }
+    this.wings.forEach((m, i) => { const s = i ? 1 : -1; m.visible = k > 0; m.scale.set((s * k) / STANDING, k / STANDING, k / STANDING); m.rotation.set(0, s * 0.1, s * (0.42 + Math.sin(this.t * 9) * 0.3)); });
   }
   private soar(h: Mount, f: Flight, i: Input, dt: number) {
     this.t += dt; f.step(this, i, dt, this.w, this.lumps); this.stride += dt * 7; this.pace = f.v; h.x = this.x; h.y = this.y; h.z = this.z; h.yaw = this.yaw; h.pace = f.v; h.stride = this.stride; h.air = { up: f.pitch + f.loop, roll: f.bank + f.roll }; this.spread(1);
@@ -287,7 +277,7 @@ export class Walker {
     this.tilt += ((this.ground ? Math.atan(up) : clamp(this.vy * .02,-.35,.3)) - this.tilt) * damp(14, dt);
     this.lean += ((this.ground ? Math.atan(side) * .7 : 0) - clamp(this.spin * speed * .014,-.6,.6) - this.lean) * damp(9,dt);
     const press = this.tricks.pressing, pose = this.tricks.pose;
-    this.mesh.position.set(this.x,this.y + lie * .35 + (1-Math.cos(over))*.9 + Math.abs(press)*.24,this.z);
+    this.mesh.position.set(this.x,this.y + lie * .35 + (1-Math.cos(over))*.9 + Math.abs(press)*.34*STANDING,this.z);
     this.mesh.rotation.set(this.tilt + over - press*.16, -this.yaw,this.lean + lie*1.35);
     const q = this.twist.setFromEuler(this.turn.set(pose.x,pose.y,pose.z));
     this.pivot.set(0,-.9,0).applyQuaternion(q); this.pivot.y += .9;
@@ -325,7 +315,7 @@ export class Walker {
   look(cam: THREE.PerspectiveCamera, dt: number, aspect: number, back: boolean, gaze: { yaw: number; pitch: number } = AHEAD) {
     const free = this.free; if (free !== this.was.free) { this.camYaw = this.yaw + wrapAngle(this.camYaw - this.yaw); this.was.free = free; } const v = this.speed, way = this.skis && v > 6 ? this.yaw + clamp(wrapAngle(Math.atan2(this.vx, -this.vz) - this.yaw), -0.7, 0.7) * 0.6 : this.yaw, yaw = way + (back ? Math.PI : 0), snap = this.fresh; if (snap) { this.camYaw = this.was.yaw = yaw; this.eye = this.was.y = this.y; this.cosy = this.indoors ? 1 : 0; this.lift = this.run = 0; }
     /* A flick to look back is a jump, not a turn: only real turning is trailed. */ const turned = Math.abs(yaw - this.was.yaw) > 1; if (!free) this.camYaw = follow(this.camYaw, turned ? yaw : this.was.yaw, yaw, 5.5, dt); else if (gaze !== AHEAD) { this.camYaw += gaze.yaw; gaze.yaw = 0; } this.eye = follow(this.eye, Math.abs(this.y - this.was.y) > 3 ? this.y : this.was.y, this.y, this.skis ? 11 : 7, dt); this.was.yaw = yaw; this.was.y = this.y;
-    this.cosy += ((this.indoors ? 1 : 0) - this.cosy) * damp(4, dt); this.run += (clamp((v - 9) / 24, 0, 1) * (this.skis || this.mount ? 1 : 0) - this.run) * damp(3, dt); this.high += ((this.mount ? this.mount.seat / SADDLE : 0) - this.high) * damp(4, dt); if (this.focus) { this.work.copy(this.focus); if (this.aside < 0.02) { const side = (k: number) => Math.hypot(this.x - Math.sin(this.camYaw + k) * 5, this.z + Math.cos(this.camYaw + k) * 5); this.hand = this.indoors && side(-1) < side(1) ? -1 : 1; } } this.aside += ((this.focus ? 1 : 0) - this.aside) * damp(3.5, dt); const turn = this.camYaw + this.aside * this.hand + (back ? (free ? Math.PI : 0) : gaze.yaw), pitch = back ? 0 : gaze.pitch, s = Math.sin(turn), c = Math.cos(turn), up = 2.7 - 1.1 * this.cosy + this.run * 0.3 + this.high * 0.6, head = this.eye + 2 + this.high * 1.3, [away, over] = tilt(-7.5 - this.high * 2.4 - this.boom * (1 - this.cosy), up, pitch), [ahead, rise] = tilt(2 + Math.max(0, pitch) * 10, -0.3 * this.cosy, pitch), from = new THREE.Vector3(this.x, head, this.z), to = new THREE.Vector3(s * away, over, -c * away), far = to.length() + this.run * 2.5; to.normalize();
+    this.cosy += ((this.indoors ? 1 : 0) - this.cosy) * damp(4, dt); this.run += (clamp((v - 9) / 24, 0, 1) * (this.skis || this.mount ? 1 : 0) - this.run) * damp(3, dt); this.high += ((this.mount ? this.mount.seat / SADDLE : 0) - this.high) * damp(4, dt); if (this.focus) { this.work.copy(this.focus); if (this.aside < 0.02) { const side = (k: number) => Math.hypot(this.x - Math.sin(this.camYaw + k) * 5, this.z + Math.cos(this.camYaw + k) * 5); this.hand = this.indoors && side(-1) < side(1) ? -1 : 1; } } this.aside += ((this.focus ? 1 : 0) - this.aside) * damp(3.5, dt); const turn = this.camYaw + this.aside * this.hand + (back ? (free ? Math.PI : 0) : gaze.yaw), pitch = back ? 0 : gaze.pitch, s = Math.sin(turn), c = Math.cos(turn), up = 2.7 - 1.1 * this.cosy + this.run * 0.3 + this.high * 0.6, head = this.eye + 1.55 + this.high * 1.75, [away, over] = tilt(-7.5 - this.high * 2.4 - this.boom * (1 - this.cosy), up, pitch), [ahead, rise] = tilt(2 + Math.max(0, pitch) * 10, -0.3 * this.cosy, pitch), from = new THREE.Vector3(this.x, head, this.z), to = new THREE.Vector3(s * away, over, -c * away), far = to.length() + this.run * 2.5; to.normalize();
     let room = this.inside() ? this.reach(from, to, far) : far;
     for (const h of this.huts) { const dx = h.x - this.x, dz = h.z - this.z, l = Math.hypot(to.x, to.z), along = (dx * to.x + dz * to.z) / l, off = Math.abs(dx * to.z - dz * to.x) / l, r = h.r + 0.4; /* People, posts and horses are too thin to hide you. */ if (h.r > 1.5 && along > 0 && off < r) room = Math.min(room, Math.max(1.4, (along - Math.sqrt(r * r - off * off)) / l)); }
     this.room = snap ? room : this.room + (room - this.room) * damp(room < this.room ? 22 : 3.5, dt);
@@ -350,7 +340,7 @@ export class Walker {
   }
   private aim = new THREE.Vector3(); /** Metres further back than usual, outdoors. */ boom = 0;
   /** Where the eyes are, for the binoculars. */
-  eyes(out: THREE.Vector3) { return out.set(this.x, this.y + (this.mount ? this.mount.seat + 2.28 : 2.4), this.z); }
+  eyes(out: THREE.Vector3) { return out.set(this.x, this.y + (this.mount ? this.mount.seat + 2.76 * STANDING : 2.93 * STANDING), this.z); }
   /** How far the camera can back away before it meets a wall or the roof. */
   private reach(from: THREE.Vector3, dir: THREE.Vector3, far: number) { const h = this.cabin.bvh.raycastFirst(new THREE.Ray(from.clone().setY(from.y - this.cabin.y), dir), THREE.DoubleSide); return clamp((h?.distance ?? 99) - 0.6, 1.2, far); }
 }

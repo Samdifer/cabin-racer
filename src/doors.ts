@@ -12,7 +12,7 @@ import type { Outpost } from "./outpost";
 import { glowMat } from "./props";
 import { around } from "./spots";
 import { SLO } from "./valley";
-import type { ViewBox } from "./walk";
+import type { ViewBox } from "./gaze";
 import { edge, height, type House, key, wall, type World } from "./world";
 
 interface Pose { x: number; z: number; yaw: number }
@@ -95,10 +95,11 @@ export class Doors {
   }
 
   private sides(h: World["houses"][number], real: boolean): Way[] {
-    return [0, 2, 1, 3].flatMap(k => {
+    const sides = h.home ? [0, 2] : [0, 2, 1, 3];
+    return sides.flatMap(k => {
       const wide = (k % 2 ? h.d : h.w) / 2, deep = (k % 2 ? h.w : h.d) / 2, o = { x: h.x, z: h.z, yaw: h.yaw + k * Math.PI / 2 };
       return (k === 0 ? [-h.w / 5] : k === 2 ? [h.w / 5] : [wide - 1.5, 1.5 - wide]).map((u): Way => ({
-        ...from(o, u, deep), y: h.y - 0.2, tall: 3, made: k > 0,
+        ...from(o, u, deep), y: h.y - 0.2, tall: h.home ? 2.2 : 3, made: !!h.home || k > 0,
         gap: real ? 1.1 : Math.sqrt(7.8 ** 2 - u * u) - deep,
       }));
     });
