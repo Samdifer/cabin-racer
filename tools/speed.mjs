@@ -1,5 +1,6 @@
 /** Median and tail intervals delivered by the browser while a pack accelerates through a race. */
 import { chromium, webkit } from "playwright-core";
+import { silence } from "./silence.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -18,6 +19,7 @@ try {
     const errors=[];
     page.on("pageerror",e=>{ if (!errors.length) console.error(e.message); errors.push(e.message); });
     page.on("console",m=>{if(m.type()==="error")errors.push(m.text().slice(0,300))});
+    await silence(page);
     await page.addInitScript(()=>{
       const raf=requestAnimationFrame.bind(window);
       window.requestAnimationFrame = f=>raf(t=>{

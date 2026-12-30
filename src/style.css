@@ -317,8 +317,10 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
   body:not(.compact) .half .next .far{font-size:1.2rem}body:not(.compact) .half .next small{font-size:.8rem}body:not(.compact) .half .next:not(.left,.right){--reach:2.4rem}
   body:not(.compact) .half .hud .tl{left:max(10px,var(--l))}body:not(.compact) .half .hud .prompt{bottom:max(215px,var(--map) + 40px)}body:not(.compact) .half :is(.lap,.time,.points,.goal,.feat){font-size:.8rem;line-height:1.15}
 }
-@container (max-height:440px) or (max-width:240px){
-  body:not(.compact) .half .br{right:max(10px,var(--r));bottom:10px;width:min(200px,100% - var(--map) - 30px);font-size:.85rem}body:not(.compact) .half .map{left:max(10px,var(--l));bottom:10px}
+@container (max-height:440px) or (max-width:280px){
+  body:not(.compact) .half .br{right:max(10px,var(--r));bottom:10px;width:min(200px,100% - var(--map) - 30px);font-size:.76rem;line-height:1.1}
+  body:not(.compact) .half .extra{font-size:.76rem;line-height:1.1}
+  body:not(.compact) .half .map{left:max(10px,var(--l));bottom:10px}
   body:not(.compact) .half .speed b{font-size:1.9rem}body:not(.compact) .half .speed span{font-size:.8rem}body:not(.compact) .half .bar{height:10px;margin-top:5px;padding:2px}body:not(.compact) .half .balls{margin-top:4px}body:not(.compact) .half .engine{height:auto;margin-top:2px}
   body:not(.compact) .half .place{font-size:1.6rem;white-space:nowrap}body:not(.compact) .half .hud .prompt{bottom:max(112px,var(--map) + 18px);max-width:94%;font-size:.8rem;line-height:1.24;padding:.25em .45em}
 }
@@ -332,8 +334,8 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
   .half .next{--pair:35%}.half .next:is(.pin,.left){--clear:144px}body:not(.compact) .half .next .arrow{margin-top:2px}
   body:not(.compact) .half .next:is(.left,.right):not([hidden]){display:flex;gap:5px;align-items:center}body:not(.compact) .half .next.left{flex-direction:row-reverse}body:not(.compact) .half .next:is(.left,.right) .arrow{margin:0}
 }
-@container (max-width:240px) and (min-height:441px){
-  body:not(.compact) .half .hud .talk{top:106px;left:8px;right:8px;width:auto}body:not(.compact) .half .hud.guided .talk{top:158px}body:not(.compact) .half .speed b{font-size:1.5rem}body:not(.compact) .half .speed span{font-size:.7rem}body:not(.compact) .half .hud .prompt{bottom:142px}
+@container (max-width:280px) and (min-height:441px){
+  body:not(.compact) .half .hud .talk{top:106px;left:8px;right:8px;width:auto}body:not(.compact) .half .hud.guided .talk{top:158px}body:not(.compact) .half .speed b{font-size:1.5rem}body:not(.compact) .half .speed span{font-size:.7rem}body:not(.compact) .half .hud .prompt{bottom:176px}
   .half .hud.guided .bearing{left:auto;right:max(10px,var(--r));margin-left:0}
   .half .hud.guided .who{max-width:calc(100cqw - 70px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .half .hud.guided .toast.big{top:max(52%,296px);font-size:min(3rem,28cqw)}
@@ -356,7 +358,53 @@ body:not(.compact) .half .prompt:not(:empty)~.next[hidden]+.next.pin:is(.left,.r
 }
 @container (min-height:441px){
   .half .hud.guided .prompt:not(:empty)~.next:not(.pin){top:max(42%,var(--clear))!important}
-  .compact .half .hud.guided .prompt{bottom:max(108px,var(--map) + 24px)}
+  .compact .half .hud.guided .prompt{bottom:max(144px,var(--map) + 24px)}
+}
+@container (max-height:440px) and (min-width:240px){
+  .half .hud:not(.duel) .balls{position:absolute;left:0;top:0;margin:3px 0 0;transform-origin:left top}
+  body:not(.compact) .half .balls{transform:scale(.72)}
+  .half .hud:not(.duel) .nudge{left:48px}
+  .compact .half .hud:not(.duel) .nudge{left:44px}
+  .compact .half .hud:not(.duel) .br{width:min(154px,100% - var(--map) - 30px)}
+  body:not(.compact) .half .hud:not(.guided) .prompt{bottom:max(126px,var(--map) + 18px)}
+  body:not(.compact) .half .prompt:not(:empty)~.next[hidden]+.pin{--clear:166px}
+  body:not(.compact) .half .prompt:not(:empty)~.next{--pair:min(35%,100cqh - 215px)}
+  .half .hud:has(.prompt:not(:empty)~.pin:not([hidden]))>:is(.map,.prompt){--map:clamp(56px,min(30cqw,100cqh - 214px),150px)}
+  .compact .half .hud:has(.prompt:not(:empty)~.pin:not([hidden]))>:is(.map,.prompt){--map:clamp(56px,min(38cqw,100cqh - 214px),130px)}
+}
+@container (max-width:520px) and (min-height:441px){
+  .compact .half .hud .prompt{bottom:max(144px,var(--map) + 24px)}
+}
+@container (min-width:281px) and (max-width:520px) and (min-height:441px){
+  body:not(.compact) .half .hud:not(.guided) .prompt{bottom:max(250px,var(--map) + 40px)}
+}
+@container (min-width:281px) and (max-width:520px) and (min-height:441px) and (max-height:600px){
+  body:not(.compact) .half .hud .prompt{font-size:1rem;line-height:1.1}
+  body:not(.compact) .half .hud:not(.guided) :is(.br,.extra){font-size:.76rem;line-height:1.1}
+  body:not(.compact) .half .hud:not(.guided) .speed b{font-size:1.9rem}
+  body:not(.compact) .half .hud:not(.guided) .prompt{bottom:max(186px,var(--map) + 30px)}
+  body:not(.compact) .half .prompt:not(:empty)~.next{--pair:min(42%,100cqh - max(278px,var(--map) + 125px))}
+  body:not(.compact) .half .hud.guided .prompt:not(:empty)~.next:not(.pin){top:36%!important}
+}
+@container (min-width:761px) and (max-width:900px) and (min-height:441px){
+  body:not(.compact) .half .hud .prompt{bottom:calc(var(--map) + 40px);max-width:94%}
+}
+@container (max-width:760px) or (max-height:440px){
+  .half .guided .prompt:not(:empty)~.br .stock{position:absolute;bottom:calc(100cqh - 26px);right:0;translate:0 100%;flex-direction:row;gap:6px;font-size:.72rem;line-height:1.1}
+  .half .guided .prompt:not(:empty)~.br .chip{margin-top:0;padding-bottom:3px}
+  .half .guided .prompt:not(:empty)~.br .chip i{width:18px;height:18px}
+}
+@container (max-width:540px){
+  .half .guided .prompt:not(:empty)~.br .stock:has(.chip:not([hidden])~.chip:not([hidden])) b{display:none}
+}
+@container (max-width:280px) and (min-height:441px){
+  .half .guided .prompt:not(:empty)~.br .stock{bottom:calc(100cqh - 58px)}
+}
+@container (max-width:280px) and (min-height:441px) and (max-height:567px){
+  body:not(.compact) .half .hud:not(.guided) .talk{padding:4px 8px;font-size:.75rem;line-height:1.1}
+  body:not(.compact) .half .hud:not(.guided) .next:is(.left,.right):not([hidden]){display:flex;align-items:center;gap:4px}
+  .half .hud:not(.guided) .prompt:not(:empty)~.next{--pair:calc(100cqh - 266px);--clear:calc(100cqh - 216px)}
+  .compact .half .hud:not(.guided) .prompt:not(:empty)~.next{--pair:calc(100cqh - 227px)}
 }
 @container (min-width:521px) and (min-height:600px){
   .half .hud.guided .next:not(.pin){--clear:264px}

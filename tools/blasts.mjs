@@ -1,5 +1,6 @@
 /** Exercise the packed valley at normal browser cadence. Pass a second HTML file to alternate builds. */
 import { chromium, webkit } from "playwright-core";
+import { silence } from "./silence.ts";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -8,7 +9,7 @@ if (!builds.length) builds.push("Cabin Racer.html");
 const scale = Number(process.env.SCALE ?? 1.5);
 const runs = Number(process.env.RUNS ?? 5), shots = Number(process.env.SHOTS ?? 16);
 const browser = process.env.BROWSER === "webkit" ? await webkit.launch() : await chromium.launch({
-  channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required",
+  channel: "chrome", args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--autoplay-policy=no-user-gesture-required", "--mute-audio",
     ...(process.env.UNLOCK ? ["--disable-frame-rate-limit","--disable-gpu-vsync"] : [])]
 });
 const pct = (a, k) => +a.slice().sort((a,b) => a-b)[Math.floor(a.length*k)].toFixed(2);
@@ -18,6 +19,7 @@ try {
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", e => { if (e.type() === "error") errors.push(e.text().slice(0, 300)); });
+    await silence(page);
     await page.addInitScript(() => {
       const next = window.requestAnimationFrame.bind(window);
       window.requestAnimationFrame = fn => next(t => {

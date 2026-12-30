@@ -1,5 +1,6 @@
 /** Public startup, with no preloaded scene. Each run gets a clean browser profile. */
 import { chromium, webkit } from "playwright-core";
+import { silence } from "./silence.ts";
 import assert from "node:assert/strict";
 const safari = process.env.BROWSER==="webkit", phone=!!process.env.PHONE;
 const browser=safari?await webkit.launch():await chromium.launch({channel:"chrome",args:["--use-angle=metal","--enable-gpu","--ignore-gpu-blocklist","--mute-audio",...(process.env.UNLOCK ? ["--disable-frame-rate-limit","--disable-gpu-vsync"] : [])]});
@@ -10,6 +11,7 @@ try {
   p.on("console",msg=>{if(msg.type()==="error"||/throttl/i.test(msg.text())) console.log(msg.text().slice(0,130))});
   p.setDefaultTimeout(20000);
   const shot=async n=>p.screenshot({path:"shots/"+label+"-"+n+".jpg",type:"jpeg",quality:91});
+  await silence(p);
   await p.addInitScript(()=>{
     window.proof = {gl:0,decodes:0};
     const context=HTMLCanvasElement.prototype.getContext;
