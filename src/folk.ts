@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Build } from "./build";
 import type { Spot } from "./extras";
-import { person } from "./figure";
+import { person, STANDING } from "./figure";
 import { plastic } from "./light";
 import { conifer, glowMat, sign } from "./props";
 import type { Look } from "./rider";
@@ -16,7 +16,7 @@ export class Host {
   readonly group = new THREE.Group(); readonly solids: Circle[] = []; readonly x: number; readonly z: number; readonly y: number; readonly yaw: number; private man: THREE.Mesh; private turn = 0;
   constructor(protected w: World, at: Spot, look: Look, build: (h: Host) => void, /** Which way it faces: towards the cabin unless told. */ yaw = Math.atan2(-at.x, -at.z)) {
     this.yaw = yaw; this.group.position.set(at.x, height(w, at.x, at.z), at.z); this.group.rotation.y = this.yaw; this.y = this.group.position.y; const p = this.out(0, 2.4); this.x = p.x; this.z = p.z;
-    this.man = new THREE.Mesh(person(look, "stand"), plastic()); this.man.rotation.order = "YXZ"; this.man.scale.setScalar(0.74); this.man.position.set(0, height(w, p.x, p.z) - this.y, 2.4); this.man.castShadow = true; this.group.add(this.man); this.solids.push({ ...p, r: 0.6 }); build(this);
+    this.man = new THREE.Mesh(person(look, "stand"), plastic()); this.man.rotation.order = "YXZ"; this.man.scale.setScalar(STANDING); this.man.position.set(0, height(w, p.x, p.z) - this.y, 2.4); this.man.castShadow = true; this.group.add(this.man); this.solids.push({ ...p, r: 0.6 }); build(this);
   }
   /** From the place's own metres to the world's. */
   out(x: number, z: number): Spot { const c = Math.cos(this.yaw), s = Math.sin(this.yaw), p = this.group.position; return { x: p.x + x * c + z * s, z: p.z - x * s + z * c }; }

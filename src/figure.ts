@@ -4,7 +4,7 @@ import { Build } from "./build";
 import { calf } from "./calf";
 import type { Kit } from "./kit";
 import { type Fit, PRIZE_FIT, prizeShape } from "./prizes";
-import { faceless, isPrize, type Look, type SledId } from "./rider";
+import { faceless, isPrize, type Look, type SledId, STANDING } from "./rider";
 import { smooth } from "./util";
 
 type P3 = [number, number, number];
@@ -12,6 +12,9 @@ const BLACK = 0x15181d, METAL = 0xaab2bd, BONE = 0xece7d8, GOLD = 0xe0b040, WHIT
 /** Hands and feet of somebody riding, measured from the seat. Every sled puts its handlebar where the hands are. */
 const GRIP: P3 = [0.72, 1.72, -1.3];
 const RIFLE = 0.42;
+export { STANDING };
+const SEATED_THIGH_BOTTOM = 0.87;
+export const seatBase = (top: number) => top - SEATED_THIGH_BOTTOM * STANDING;
 /** `referee` leaves out the right arm, which moves on its own and holds the flag. `ski` stands with bent knees on a pair of skis. */
 export type Pose = "stand" | "rifle" | "ride" | "rest" | "referee" | "ski" | "grab" | "tuck";
 

@@ -4,12 +4,12 @@ import { shelter } from "./canyon";
 import { crouch, FIT, person, sledFlap, sledShape, sledWing } from "./figure";
 import { type Fx, Tracks } from "./fx";
 import type { Flight } from "./flight";
-import { AHEAD, tilt } from "./gaze";
+import { AHEAD, tilt, toHouse } from "./gaze";
 import { underCover } from "./garage";
 import { campSled } from "./icefishers";
 import type { Kit } from "./kit";
 import { plastic } from "./light";
-import type { Look, SledId } from "./rider";
+import { type Look, type SledId, STANDING } from "./rider";
 import { Rainbow, Steed } from "./steed";
 import { Shockwave } from "./sonic";
 import { airspeed, type Craft, SONIC, speedOf, type Sled } from "./sim";
@@ -62,10 +62,12 @@ function heap() { const b = new Build(), r = rng(5); for (let k = 0; k < 46; k++
 export function unload(o: THREE.Object3D) { o.traverse(m => { if (m instanceof THREE.InstancedMesh) m.dispose(); }); }
 /** What you see of a sled: the printed snowmobile, its rider, flames, grooves and spray. */
 export class Rig {
+  readonly size: number;
   private wings: {side: number; panel: THREE.Mesh; flap: THREE.Mesh}[] = [];
   private spread = 0;
   readonly group = new THREE.Group(); private body = new THREE.Group(); private fire: THREE.Mesh[] = []; private hot = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }); readonly tracks: Trail; private steed?: Steed; private prev = [0, 0, 0, 0, 0, 0, 0]; readonly at = new THREE.Vector3(); yaw = 0; private burn = 0; private grow = 1; private spray = 0; private sink = 0; private heap: THREE.Mesh; readonly rider: THREE.Object3D; private low = 0; readonly shock: Shockwave | null = null;
   constructor(readonly s: Sled, kit: Kit, private w: World, look: Look, trim: number, readonly horse = false, depth?: THREE.Texture) {
+    this.size = w.level.route && !horse ? STANDING : 1;
     const { all, rider, steed } = mount(kit, s.model, s.color, trim, look, horse, s.craft); this.rider = rider; this.steed = steed;
     if (depth && !horse && !s.craft && s.human >= 0 && rider instanceof THREE.Mesh) { this.shock = new Shockwave(depth); rider.geometry = shape(`dash ${JSON.stringify(look)}`, () => crouch(person(look, "ride"))); rider.updateMorphTargets(); }
     for (const o of all) { o.position.y -= 1.3; this.body.add(o); }
@@ -79,7 +81,7 @@ export class Rig {
       flap.position.set(0,.065,.29);
       panel.add(flap); this.body.add(panel); this.wings.push({side,panel,flap});
     }
-    this.body.position.y = 1.3; this.group.add(this.body); this.heap = new THREE.Mesh(shape("heap", heap), shiny); this.heap.receiveShadow = true; this.group.add(this.heap); this.tracks = horse ? new Rainbow(w) : new Tracks(w, undefined, s.craft && CRAFTS[s.craft].gauge); this.keep(); this.sync(1, 0, 0);
+    this.body.position.y = 1.3; this.group.add(this.body); this.heap = new THREE.Mesh(shape("heap", heap), shiny); this.heap.receiveShadow = true; this.group.add(this.heap); this.tracks = horse ? new Rainbow(w) : new Tracks(w, undefined, (s.craft ? CRAFTS[s.craft].gauge : 0.72) * this.size); this.keep(); this.sync(1, 0, 0);
   }
   /** Remember where the sled was before the next physics step, so drawing can sit between two steps. */
   keep() { const s = this.s; this.prev[0] = s.x; this.prev[1] = s.y; this.prev[2] = s.z; this.prev[3] = s.yaw; this.prev[4] = s.pitch + s.flip; this.prev[5] = s.roll + s.lean + s.spin; this.prev[6] = s.nose; }
@@ -91,7 +93,7 @@ export class Rig {
   }
   sync(a: number, dt: number, clock: number, fx?: Fx) {
     const s = this.s, [px, py, pz, pyaw, ppitch, proll, pnose] = this.prev, far = Math.hypot(s.x - px, s.z - pz) > 6; if (far) a = 1; this.at.set(lerp(px, s.x, a), lerp(py, s.y, a), lerp(pz, s.z, a)); this.yaw = pyaw + wrapAngle(s.yaw - pyaw) * a;
-    this.grow = s.dead > 0 ? 0 : Math.min(1, this.grow + dt * 3.4); this.group.visible = s.dead <= 0; this.group.scale.setScalar(Math.max(0.01, smooth(0, 1, this.grow))); this.group.position.copy(this.at); this.group.rotation.y = -this.yaw; const v = speedOf(s), hum = s.grounded && !s.parked ? Math.sin(clock * 71 + s.id) * 0.012 * clamp(v / 30, 0.2, 1) * (1 - 0.85 * swift(v)) : 0;
+    this.grow = s.dead > 0 ? 0 : Math.min(1, this.grow + dt * 3.4); this.group.visible = s.dead <= 0; this.group.scale.setScalar(this.size * Math.max(0.01, smooth(0, 1, this.grow))); this.group.position.copy(this.at); this.group.rotation.y = -this.yaw; const v = speedOf(s), hum = s.grounded && !s.parked ? Math.sin(clock * 71 + s.id) * 0.012 * clamp(v / 30, 0.2, 1) * (1 - 0.85 * swift(v)) : 0;
     this.sink += ((s.buried ? 1 - s.dug * 0.75 : 0) - this.sink) * (dt > 0 ? damp(8, dt) : 0); this.body.position.y = 1.3 + hum * 3 - this.sink * 0.9; /* The short way round: a finished loop starts again at nought. */ this.body.rotation.set(ppitch + wrapAngle(s.pitch + s.flip - ppitch) * a + hum - this.sink * 0.5, 0, -(proll + wrapAngle(s.roll + s.lean + s.spin - proll) * a)); this.rear(smooth(0, 1, lerp(pnose, s.nose, a)) * WHEELIE); this.heap.visible = this.sink > 0.04; this.heap.scale.set(1, Math.max(0.01, this.sink), 1); this.steed?.sync(s, this.at, this.yaw, dt, clock, this.w, fx); if (dt <= 0) return;
     if (this.shock) { this.shock.sync(s, this.at, this.yaw, this.body.rotation.x, dt, clock, far); this.low += ((s.parked || s.wheelie ? 0 : smooth(110, 200, airspeed(s))) - this.low) * damp(4, dt); (this.rider as THREE.Mesh).morphTargetInfluences![0] = this.low; }
     const flight = s.flight?.falling ? null : s.flight;
@@ -107,7 +109,7 @@ export class Rig {
       }
     }
     const want = s.dead > 0 || s.parked ? 0 : s.flight ? (s.mode ? 4.2 : 1.6 + s.flight.rush) : s.mode === 2 ? 4.2 : s.mode === 1 || s.pad > 0 ? 2.7 : s.sonic ? 2.4 : s.throttle * 0.45; this.burn += (want - this.burn) * damp(14, dt); this.fire.forEach((f, i) => { const k = this.burn * (0.8 + 0.3 * Math.sin(clock * 53 + i * 2 + s.id)); f.scale.set(0.7 + this.burn * 0.22, 0.7 + this.burn * 0.22, Math.max(0.01, k)); f.visible = this.burn > 0.06; }); if (s.mode === 2) this.hot.color.setRGB(2.2, 2.6, 7); else this.hot.color.setRGB(6, 2.1, 0.35);
-    const fxn = Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fxn; const back = this.steed ? 1.9 : 1; if (!s.parked) this.tracks.add(this.at.x - fxn * back, this.at.y, this.at.z - fz * back, rx, rz, clock, s.grounded && s.dead <= 0, s.dead > 0 || v < 7 ? 0 : clamp((v - 7) / 60, 0, 1) * 0.6 + (s.mode === 2 ? 0.7 : s.mode || s.pad > 0 ? 0.4 : 0));
+    const fxn = Math.sin(this.yaw), fz = -Math.cos(this.yaw), rx = -fz, rz = fxn; const back = this.steed ? 1.9 : this.size; if (!s.parked) this.tracks.add(this.at.x - fxn * back, this.at.y, this.at.z - fz * back, rx, rz, clock, s.grounded && s.dead <= 0, s.dead > 0 || v < 7 ? 0 : clamp((v - 7) / 60, 0, 1) * 0.6 + (s.mode === 2 ? 0.7 : s.mode || s.pad > 0 ? 0.4 : 0));
     /* In the air a snowmobile draws two white lines. */ if (fx && s.flight && !this.steed) for (this.spray += dt * 70; this.spray > 1; this.spray--) { const k = Math.random() < 0.5 ? -1 : 1, r = Math.random() * v * dt; fx.puff(this.at.x - fxn * (3 + r) + rx * k * 0.9 * Math.cos(s.spin), this.at.y + 0.9 - k * Math.sin(s.spin), this.at.z - fz * (3 + r) + rz * k * 0.9 * Math.cos(s.spin), 0, 0.3, 0, 0.42, 1.5, s.mode ? 0.8 : 0, 0.4); }
     if (!fx || s.dead > 0 || s.parked || !s.grounded || v < 7) return;
     this.spray += dt * (s.surface === "snow" ? 62 : s.surface === "ice" ? 14 : 26) * clamp(v / 45, 0.15, 1.3) * (1 + s.slip * 2.4) * (this.steed ? 0.45 : 1);
@@ -117,6 +119,24 @@ export class Rig {
 }
 
 const CAMERA_DROP_MPS = 20, CAMERA_DIVE_MPS = 60;
+const from = new THREE.Vector3(), sight = new THREE.Vector3();
+function clearView(w: World, at: { x: number; y: number; z: number }, up: number, eye: THREE.Vector3) {
+  if (!w.level.route) return 1;
+  const houses = w.nearbyHouses(at.x, at.z);
+  if (!houses.length) return 1;
+  from.set(at.x, at.y + up, at.z);
+  sight.subVectors(eye, from);
+  const length = sight.length();
+  sight.normalize();
+  let reach = length;
+  for (const h of houses) reach = Math.min(reach, toHouse(h, from, sight));
+  if (reach >= length) return 1;
+  const room = clamp((reach - 2.5) / Math.max(0.1, length - 2.5), 0, 1) ** 2;
+  const above = lerp(from.y + 4.3, eye.y, room);
+  eye.copy(from).addScaledVector(sight, reach);
+  eye.y = Math.max(eye.y, above);
+  return room;
+}
 const swift = (v: number) => smooth(110, SONIC, v);
 /** Follows a sled like a drone on a short leash. */
 export class Chase {
@@ -132,17 +152,19 @@ export class Chase {
     this.roofFloor = this.aboveIce ? 0 : this.roofFloor - CAMERA_DROP_MPS * dt;
     return this.aboveIce ? 0 : Math.max(height(this.w, x, z), this.roofFloor);
   }
-  update(at: THREE.Vector3, yaw: number, s: Sled, dt: number, aspect: number, back: boolean, clock: number, intro: number, gaze = AHEAD) {
+  update(at: THREE.Vector3, yaw: number, s: Sled, dt: number, aspect: number, back: boolean, clock: number, intro: number, gaze = AHEAD, scale = this.w.level.route ? STANDING : 1) {
     const v = speedOf(s), run = clamp(v / 66, 0, 1.6), fast = swift(v); if (this.fresh) { this.yaw = yaw; this.y = at.y; this.reach = this.boom; this.fresh = this.aboveIce = false; this.roofFloor = -Infinity; }
     const covered = !s.flight && underCover(at, this.w.cabinY); this.reach = covered ? 0 : this.reach + (this.boom - this.reach) * damp(3.5, dt);
     const drift = v > 14 ? wrapAngle(Math.atan2(s.vx, -s.vz) - yaw) * 0.45 : 0; this.yaw += wrapAngle(yaw + clamp(drift, -0.5, 0.5) - this.yaw) * damp(s.grounded ? 7.5 : 4, dt); this.y += (at.y - this.y) * damp(s.grounded ? 16 : 9, dt);
     const near = this.steep && !back && !s.flight && s.dead <= 0 ? smooth(2.4, 3, aspect) * (1 - smooth(0.02, 0.3, Math.hypot(gaze.yaw, gaze.pitch))) * (1 - smooth(0, 1, intro)) : 0;
     if (near > 0) this.y = Math.min(this.y, at.y + (1.3 * (3.56 / aspect) ** 4.5) / near);
     this.pull += ((s.mode === 2 ? 1 : s.mode || s.pad > 0 ? 0.62 : 0) - this.pull) * damp(5, dt); this.jolt *= Math.exp(-5 * dt); this.roll += (-s.lean * 0.22 - this.roll) * damp(5, dt);
-    const lead = 7 + run * 5; let a = this.yaw + (back ? Math.PI : gaze.yaw), d = 9.4 + this.reach + run * 1.6 + this.pull * 1.8 + fast * 2.4, h = 4.1 - run * 0.5 + this.high; if (s.dead > 0) { this.spin += dt * 1.1; a += this.spin; d = 13 + this.reach; h = 6; } else { this.spin = 0; if (this.steep) h += Math.tan((7 + 2 * fast) * Math.PI / 180) * (d + lead) * (1 - smooth(0, 1, intro)); }
+    const small = scale < 1;
+    const target = small ? 1.24 : 1.9;
+    const lead = (small ? 5.5 : 7) + run * 5; let a = this.yaw + (back ? Math.PI : gaze.yaw), d = (small ? 8.2 : 9.4) + this.reach + run * 1.6 + this.pull * 1.8 + fast * 2.4, h = (small ? 3.45 : 4.1) - run * 0.5 + this.high; if (s.dead > 0) { this.spin += dt * 1.1; a += this.spin; d = 13 + this.reach; h = 6; } else { this.spin = 0; if (this.steep) h += Math.tan((7 + 2 * fast) * Math.PI / 180) * (d + lead) * (1 - smooth(0, 1, intro)); }
     if (intro > 0) { const k = smooth(0, 1, intro); a += k * 2.7; d += k * 7; h += k * 2.5; }
-    const up = back ? 0 : gaze.pitch, [away, over] = tilt(-d, h - 1.9, up), [ahead, rise] = tilt(lead + Math.max(0, up) * 8, 0, up), spot = { x: at.x + Math.sin(a) * away, y: 0, z: at.z - Math.cos(a) * away }, rush = this.w.cast?.rush; if (rush) shelter(rush, at, spot, false); const { x, z } = spot;
-    const y = Math.max(this.y + 1.9 + over, this.cameraFloor(at, x, z, dt) + 1.3), shake = ((0.010 * run * run + this.pull * 0.02) * (1 - 0.85 * fast) + this.jolt * 0.35) * (s.grounded ? 1 : 0.4), n = (k: number) => Math.sin(clock * (31 + k * 7.3)) * Math.sin(clock * (17 + k * 5.1) + k);
+    const up = back ? 0 : gaze.pitch, [away, over] = tilt(-d, h - target, up), [ahead, rise] = tilt(lead + Math.max(0, up) * 8, 0, up), spot = { x: at.x + Math.sin(a) * away, y: 0, z: at.z - Math.cos(a) * away }, rush = this.w.cast?.rush; if (rush) shelter(rush, at, spot, false); const { x, z } = spot;
+    const y = Math.max(this.y + target + over, this.cameraFloor(at, x, z, dt) + 1.3), shake = ((0.010 * run * run + this.pull * 0.02) * (1 - 0.85 * fast) + this.jolt * 0.35) * (s.grounded ? 1 : 0.4), n = (k: number) => Math.sin(clock * (31 + k * 7.3)) * Math.sin(clock * (17 + k * 5.1) + k);
     const was = this.cam.position.y; this.cam.position.set(x + n(1) * shake * 3, y + n(2) * shake * 3, z + n(3) * shake * 3);
     this.inside = rush ? shelter(rush, at, this.cam.position, true) : !this.aboveIce && indoors(this.w, this.cam.position);
     if (this.inside && this.roofFloor > -Infinity) {
@@ -158,7 +180,10 @@ export class Chase {
       eye.y = clamp(eye.y, this.w.cabinY + 2.7, this.w.cabinY + 3.65);
       this.inside = true;
       this.cam.lookAt(at.x, at.y + 2, at.z);
-    } else this.cam.lookAt(at.x + Math.sin(a) * ahead, this.y + 1.9 + rise, at.z - Math.cos(a) * ahead);
+    } else {
+      const room = clearView(this.w, at, target, this.cam.position);
+      this.cam.lookAt(at.x + Math.sin(a) * ahead * room, lerp(at.y, this.y + rise, room) + target, at.z - Math.cos(a) * ahead * room);
+    }
     this.cam.rotateZ(this.roll + n(4) * shake * 0.4);
     this.fov += (58 + run * 17 + this.pull * 15 - this.fov) * damp(4, dt); frame(this.cam, this.fov, aspect); return clamp((run - 0.45) * 0.75 + this.pull * 0.55, 0, 1.3);
   }
@@ -174,7 +199,9 @@ export class Sky {
     this.yaw += wrapAngle(yaw - this.yaw) * damp(5, dt); this.pitch += ((f?.pitch ?? 0) * 0.62 - this.pitch) * damp(4, dt); this.roll += ((f?.bank ?? 0) * 0.38 - this.roll) * damp(4, dt); this.wide += (rush + (f?.boost ? 0.35 : 0) - this.wide) * damp(3, dt);
     /* A loop: stay outside it, stand back and look up at the rider. */ const out = (f?.out ?? 0) * 0.45, high = (f?.over ?? 0) * 0.45, x = at.x - Math.sin(yaw) * out, y = at.y + 1.6 - high, z = at.z + Math.cos(yaw) * out, a = this.yaw + (back ? Math.PI : gaze.yaw), up = back ? 0 : this.pitch + gaze.pitch, [away, over] = tilt(-9.5 - this.boom - this.wide * 2.5 - Math.abs(high) * 0.8, 2.9, up), [ahead, rise] = tilt(14, 0.6, up);
     cam.position.set(x + Math.sin(a) * away, y + over, z - Math.cos(a) * away); cam.position.y = Math.max(cam.position.y, ground(this.w, cam.position.x, cam.position.z, at.y) + 1.3); cam.up.set(0, 1, 0); cam.lookAt(x + Math.sin(a) * ahead, y + rise + high * 0.7, z - Math.cos(a) * ahead); cam.rotateZ(-this.roll);
-    cam.position.lerpVectors(this.from, cam.position, s); cam.quaternion.slerpQuaternions(this.look, cam.quaternion.clone(), s); frame(cam, lerp(fov, 62 + this.wide * 20, s), aspect);
+    cam.position.lerpVectors(this.from, cam.position, s); cam.quaternion.slerpQuaternions(this.look, cam.quaternion.clone(), s);
+    if (clearView(this.w, at, 1.6, cam.position) < 1) cam.lookAt(at.x, at.y + 1.6, at.z);
+    frame(cam, lerp(fov, 62 + this.wide * 20, s), aspect);
   }
 }
 /** Vertical field of view, held back on very wide panes so a stacked split screen does not turn into a fish eye. */

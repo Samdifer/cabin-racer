@@ -279,7 +279,14 @@ export class Map2 {
       pave(w.roads.filter(r => !plain(r)));
       c.setLineDash([]);
       c.fillStyle="#3d414b";
-      for (const h of w.houses) c.fillRect((h.x-x0)/DOT,(h.z-z0)/DOT,2,2);
+      for (const h of w.houses) {
+        const x = (h.x - x0) / DOT, z = (h.z - z0) / DOT;
+        if (!h.home) { c.fillRect(x, z, 2, 2); continue; }
+        const width = Math.max(1.3, h.w / DOT), depth = Math.max(1, h.d / DOT);
+        c.save(); c.translate(x, z); c.rotate(-h.yaw);
+        c.fillRect(-width / 2, -depth / 2, width, depth);
+        c.restore();
+      }
       c.beginPath();
       for (const [x,n] of mountain.stations) c.lineTo((x-x0)/DOT,(-n-z0)/DOT);
       c.lineWidth=4; c.strokeStyle="#3e2a7e"; c.stroke();
@@ -511,7 +518,7 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
   const howTo = el("summary", {}, "How to play"), how = el("details", { id: "how" }), audio = el("details", { id: "audio-options" }, el("summary", {}, "Sound and music"), ...volumeControls(s, a.volume)), credits = soundCredits(), map = mapPreview(a, "lobby-map");
   const open = (to: Page, focus = `lobby-${to}`) => { if (page === "prix") a.prix?.leave(); page = to; if (to === "prix") a.prix?.open(); a.click(); draw(); root.scrollTop = 0; if (focus) document.getElementById(focus)?.focus({ preventScroll: true }); };
   const done = () => { a.changed(); a.click(); draw(); }, set = (f: (v: string) => void) => (v: string) => { f(v); done(); };
-  const tab = (to: Page, text: string) => el("button", { id: `lobby-${to}`, ...(page === to || (to === "play" && page !== "settings" && page !== "logbook") ? { "aria-current": "page" } : {}), click: () => open(to) }, text);
+  const tab = (to: Page, text: string) => el("button", { id: `lobby-${to}`, ...(page === to || (to === "play" && page !== "settings" && page !== "logbook") ? { "aria-current": "page" } : {}), click: () => open(to) }, text, to === "logbook" ? el("small", {}, "Wildlife") : null);
   const part = (title: string, ...kids: (HTMLElement | null)[]) => el("section", { class: "opts" }, el("h3", {}, title), ...kids), note = (text: string) => el("p", { class: "note" }, text);
   const under = (title: string, ...kids: (HTMLElement | null)[]) => [el("div", { class: "page-head" },
     el("button", { class: "back", id: "lobby-back", click: () => { if (page !== "play") open(...BACK[page]); } }, page === "course" || page === "start" || page === "route" ? "Done" : "Back"), el("h2", {}, title), map), ...kids];
@@ -565,7 +572,8 @@ export function menu(s: Settings, a: MenuActions, page: Page = "play"): HTMLElem
     how.replaceChildren(howTo, helpTable(a.kinds()),
       el("p", {}, "Menu · Change course, then choose Free ride or Race. Open More modes for Grand Prix, Ski park and Ride school. Use Back, Escape or Circle (B on Xbox) to go back a page."),
       el("p", {}, "Map · Drag to pan, pinch or scroll to zoom. Find me returns to your rider. Fit shows the whole course. Open Map key for trail types and Journals for your inventory and logbook. Escape or Circle takes you back one step."),
-      el("p", {}, "Whole Valley Realistic · Use Change start to pick the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors (ODbL 1.0), USFS & Colorado Parks and Wildlife, for play only."),
+      el("p", {}, "Wildlife · Open Logbook, then Wildlife for birds, fish and mammals. In split screen, open your own map and select Wildlife. You can both fish the same hole."),
+      el("p", {}, "Whole Valley Realistic · Use Change start to pick the cabin, Sand Mountain or SLO Outpost. Open Map and pick a destination under Guide to. At SLO, get off and walk in for the store on the left or the restaurant on the right. Orange race lines, gray roads, teal game trails and purple lifts show the way. Brown lines mark forest roads, red dashes mark paths and blue bands mark winter routes. Dotted gray tracks are restricted. Tap or point at a line to identify it. With a controller, zoom in and move the right stick over a trail. The teal summit climbs and ski resort are game additions. © OpenStreetMap contributors and Overture Maps Buildings (ODbL 1.0), USFS and Colorado Parks and Wildlife. For play only."),
       el("p", {}, "Your pin · In a Free ride, open Map and choose Place pin. Tap the spot, or move the ring to it with the arrow keys or the right stick and choose Pin here. The pink Pin sign then shows the way and how far it is, on the ground and in the air. Select the pink distance button to find your pin again. Choose Move pin to change it or Clear pin to remove it."),
       el("p", {}, "500 mph races · Each map is designed for 500 mph or Standard, and Race setup shows which. The 500 mph box changes it for that course only. In a 500 mph Race or Ring race every snowmobile can reach 500 mph, rivals too. You need no tune and pay no points. The speed builds while you hold the gas on a long, clear stretch, so brake early for the bends. These races have their own best times and leaderboards."),
       el("p", {}, "Power-ups · Ride through one in a race to take it. The white snowball with the red pin gives you three exploding snowballs, thrown as usual, for about 20 seconds. The s'more fills the boost bar and makes your next boost last longer. The golden helmet protects you for 7 seconds, and its glow pulses when it is about to run out. What you hold shows by your speed. Each rider can take one from every row, once a lap."),

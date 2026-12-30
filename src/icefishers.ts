@@ -38,6 +38,7 @@ const LANE_HALF = 4.6;
 const REBUILD_SECONDS = 12;
 const FAST = 7;
 const REACH = 3.4;
+const APART = 3.4;
 const TAU = Math.PI * 2;
 
 const C = {
@@ -449,9 +450,12 @@ function cooler({ solid, trim }: Kit, hex: number): void {
 
 /** Folding stool with crossed legs. */
 function stool({ pen, solid }: Kit, hex: number): void {
+  const full = pen.m;
+  pen.m = full.clone().scale(new THREE.Vector3(FISHER, FISHER * (HIP_SIT - 0.18) / 0.94, FISHER));
   for (const s of [-1, 1]) for (const lean of [-0.72, 0.72])
     pen.at(s * 0.38, 0.42, 0, 0, lean, 0, () => solid.box(0, -0.52, 0, 0.09, 1.04, 0.09, C.light));
   solid.box(0, 0.8, 0, 0.98, 0.14, 0.86, hex, 0.04);
+  pen.m = full;
 }
 
 function auger({ pen, solid, trim }: Kit): void {
@@ -521,7 +525,8 @@ const OUTFITS: readonly Outfit[] = [
 const SKINS = [0xf2c79b, 0xd9a06c, 0xa86f42, 0x744726, 0xe8b48a] as const;
 const HAIR = [0x3a2415, 0x8a4b1f, 0xc9a24a, 0x9b9b98, 0x1d1a1a] as const;
 
-const HIP_STAND = 1.32, HIP_SIT = 1.12, THIGH = 0.6, SHOULDER_X = 0.79, SHOULDER_Y = 1.02, HEAD_Y = 1.2, HAND = 0.92, ROD = 1.9;
+const FISHER = 0.47, FISHER_RADIUS = 0.52;
+const HIP_STAND = 1.32, HIP_SIT = 0.8, THIGH = 0.6, SHOULDER_X = 0.79, SHOULDER_Y = 1.02, HEAD_Y = 1.2, HAND = 0.92, ROD = 1.9;
 
 interface FisherBones { torso: number; head: number; thighR: number; thighL: number; shinR: number; shinL: number; armR: number; armL: number; rod: number; line: number }
 
@@ -714,7 +719,7 @@ interface Fisher {
 }
 
 /** A player's try at a hole. */
-interface Cast { hole: number; phase: 0 | 1 | 2 | 3; clock: number; kind: 0 | 1 | 2; size: number; bobber: number; fish: number; tail: number; boot: number; gold: number }
+interface Cast { game: Fishing | null; dx: number; dz: number; hole: number; phase: 0 | 1 | 2 | 3; clock: number; kind: 0 | 1 | 2; size: number; bobber: number; fish: number; tail: number; boot: number; gold: number }
 
 interface Dog { b: DogBones; x: number; z: number; yaw: number; sit: number; toX: number; toZ: number; clock: number; pet: number; hop: number; stride: number }
 
@@ -849,14 +854,13 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
     const pose = new Float32Array(SLOTS);
     pose[HIP] = seated ? HIP_SIT : HIP_STAND;
     fishers.push({
-      b, item, collider: addCollider(item, x, z, 0.95, "fisher"),
+      b, item, collider: addCollider(item, x, z, FISHER_RADIUS, "fisher"),
       holeX: hx, holeZ: hz, homeX: x, homeZ: z, homeYaw: yaw, seated, mug, phase: rng() * 50,
       x, z, hop: 0, roll: 0, yaw, pose, state: FISH, clock: 0, tip: null, catchSize: 1,
       leapFromX: x, leapFromZ: z, leapToX: x, leapToZ: z, wave: 0, bored: 0, cheer: 0,
     });
-    farBox(x, z, yaw, 0, 1.1, 1.3, 0.7, o.pants);
-    farBox(x, z, yaw, 1.3, 1.9, 1.2, 0.9, o.jacket);
-    farBox(x, z, yaw, 2.5, 1, 1, 1, o.hat);
+    for (const [y, w, h, d, hex] of [[0, 1.1, 1.3, 0.7, o.pants], [1.3, 1.9, 1.2, 0.9, o.jacket], [2.5, 1, 1, 1, o.hat]])
+      farBox(x, z, yaw, y * FISHER, w * FISHER, h * FISHER, d * FISHER, hex);
   };
 
   const ground = newBone();
@@ -1006,7 +1010,7 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
   // Four players at most can have a line in the water at once.
   const casts: Cast[] = [];
   for (let i = 0; i < 4; i++) {
-    const c: Cast = { hole: -1, phase: 0, clock: 0, kind: 0, size: 1, bobber: newBone(), fish: newBone(), tail: newBone(), boot: newBone(), gold: newBone() };
+    const c: Cast = { game: null, dx: i & 1 ? 0.22 : -0.22, dz: i & 2 ? 0.22 : -0.22, hole: -1, phase: 0, clock: 0, kind: 0, size: 1, bobber: newBone(), fish: newBone(), tail: newBone(), boot: newBone(), gold: newBone() };
     pen.bone = c.bobber; kit.trim.cyl(0, -0.1, 0, 0.2, 0.16, C.white, 8); kit.trim.cyl(0, 0.06, 0, 0.2, 0.16, C.red, 8, 0.1); kit.trim.box(0, 0.2, 0, 0.05, 0.28, 0.05, C.red);
     pen.bone = c.fish; troutBody(kit);
     pen.bone = c.tail; troutTail(kit);
@@ -1078,6 +1082,7 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
   const e = new THREE.Euler(0, 0, 0, "YXZ");
   const mRoot = new THREE.Matrix4(), mTorso = new THREE.Matrix4(), mPart = new THREE.Matrix4(), mChild = new THREE.Matrix4();
   const hand = new THREE.Vector3(), tipEnd = new THREE.Vector3();
+  const slim = new THREE.Vector3(FISHER, FISHER, 1);
   const want = new Float32Array(SLOTS);
   const lastX = new Float32Array(16).fill(NaN), lastZ = new Float32Array(16).fill(NaN), dirX = new Float32Array(16), dirZ = new Float32Array(16);
   let level: 0 | 1 | 2 = 0;
@@ -1222,7 +1227,7 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
 
     const sitting = f.seated && f.state === FISH && !alarm;
     // Someone who jumps up from a stool steps clear of it.
-    const step = f.seated && f.state === FISH ? (pose[HIP] - HIP_SIT) / (HIP_STAND - HIP_SIT) * 0.75 : 0;
+    const step = f.seated && f.state === FISH ? (pose[HIP] - HIP_SIT) / (HIP_STAND - HIP_SIT) * 0.75 * FISHER : 0;
 
     // Body and head follow what is going on.
     let look = 0;
@@ -1286,7 +1291,7 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
 
     // Write the bones.
     const grow = popOut(item.size), sin = Math.sin(f.yaw), cos = Math.cos(f.yaw);
-    scale(local(mRoot, f.x + sin * step, f.hop, f.z + cos * step, 0, f.yaw, f.roll), grow);
+    scale(local(mRoot, f.x + sin * step, f.hop * FISHER, f.z + cos * step, 0, f.yaw, f.roll), grow * FISHER);
     for (let s = -1; s <= 1; s += 2) {
       const thigh = s < 0 ? pose[TR] : pose[TL], shin = s < 0 ? pose[SR] : pose[SL];
       mPart.copy(mRoot).multiply(local(mChild, s * 0.32, pose[HIP], 0, thigh, 0, 0));
@@ -1305,11 +1310,11 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
     if (busy) { hide(b.rod); }
     else {
       local(mPart, hand.x, hand.y, hand.z, -pose[RODP], f.yaw + pose[TWIST] * 0.5 + (f.state === FISH ? 0.36 : 0), 0);
-      put(b.rod, scale(mPart, grow));
+      put(b.rod, scale(mPart.scale(slim), grow));
       tipEnd.set(0, 0, ROD).applyMatrix4(mPart);
     }
     if (busy && tip) {
-      const s = f.catchSize;
+      const s = f.catchSize * FISHER;
       const up = f.state === PULL ? smooth((f.clock - 0.9) / 1.4) : f.state === SHOW ? 1 : 1 - smooth(f.clock / 0.8);
       const fx = tip.item.x + (hand.x - tip.item.x) * up, fz = tip.item.z + (hand.z - tip.item.z) * up, fy = -0.1 + (hand.y + 0.1) * up;
       if (up > 0) putTrout(tip.fish, tip.tail, fx, fy, fz, f.yaw, s * smooth(up * 4), 1, t);
@@ -1339,6 +1344,7 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
   };
 
   // ── player's line ──
+  const lift = (k: number): number => popOut(k / 0.45) * (1 - smooth((k - 2.5) / 0.5));
   const liveCast = (c: Cast, t: number, dt: number): void => {
     if (c.phase !== 0) {
       c.clock += dt;
@@ -1347,16 +1353,20 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
     if (asleep) return;
     hide(c.bobber); hide(c.fish); hide(c.tail); hide(c.boot); hide(c.gold);
     if (c.phase === 0) return;
-    const h = holes[c.hole];
+    let spread = 1;
+    if (c.phase === 3) for (let i = 0; i < casts.length; i++) {
+      const o = casts[i];
+      if (o !== c && o.phase === 3 && o.hole === c.hole) spread = Math.max(spread, 1 + APART * lift(c.clock) * lift(o.clock));
+    }
+    const x = holes[c.hole].x + c.dx * spread, z = holes[c.hole].z + c.dz * spread;
     if (c.phase < 3) {
       const dip = c.phase === 2 ? -0.16 + Math.sin(t * 24) * 0.2 : Math.sin(t * 2.4) * 0.03;
-      put(c.bobber, local(mPart, h.x, 0.12 + dip, h.z, Math.sin(t * 2) * 0.12, 0, c.phase === 2 ? Math.sin(t * 19) * 0.5 : 0));
+      put(c.bobber, local(mPart, x, 0.12 + dip, z, Math.sin(t * 2) * 0.12, 0, c.phase === 2 ? Math.sin(t * 19) * 0.5 : 0));
       return;
     }
-    // Pops out of the hole, hangs in the air turning, then drops back in.
-    const k = c.clock, y = 2.9 * popOut(k / 0.45) * (1 - smooth((k - 2.5) / 0.5)), s = c.size * Math.min(1, k * 5) * (k > 2.9 ? 0 : 1);
-    if (c.kind === 0) putTrout(c.fish, c.tail, h.x, y + 0.3, h.z, k * 2.4, s, 1, t);
-    else put(c.kind === 1 ? c.boot : c.gold, scale(local(mPart, h.x, y, h.z, 0.25, k * 3, 0), s));
+    const k = c.clock, y = 2.9 * lift(k), s = c.size * Math.min(1, k * 5) * (k > 2.9 ? 0 : 1);
+    if (c.kind === 0) putTrout(c.fish, c.tail, x, y + 0.3, z, k * 2.4, s, 1, t);
+    else put(c.kind === 1 ? c.boot : c.gold, scale(local(mPart, x, y, z, 0.25, k * 3, 0), s));
   };
 
   // ── dog ──
@@ -1534,25 +1544,28 @@ export function iceCamp(seed: number, size: "small" | "large"): IceCamp {
   };
 
   const cast = (hole: number, rod: number): Line | null => {
-    if (!holes[hole] || casts.some(c => c.phase !== 0 && c.hole === hole)) return null;
+    if (!holes[hole]) return null;
     const c = casts.find(k => k.phase === 0);
     if (!c) return null;
     const game = new Fishing(rod, life);
-    c.phase = 1; c.clock = 0; c.hole = hole;
+    let caught = false;
+    c.game = game; c.phase = 1; c.clock = 0; c.hole = hole;
     camp.onSound?.("cast");
     return {
       game,
-      cancel() { c.phase = 0; },
+      cancel() { if (c.game === game) c.phase = 0; },
       reel(dt, hook, hold) {
+        if (c.game !== game || c.phase === 0 || c.phase === 3) return null;
         const before = game.phase;
-        if (before === "landed" || before === "lost") return null;
         game.step(dt, hook, hold);
         if (before === "wait" && game.phase === "bite") { c.phase = 2; camp.onSound?.("bite"); }
         if (game.phase === "lost") { c.phase = 0; return "It got away!"; }
-        if (game.phase === "landed") return land(c, game);
-        return null;
+        if (game.phase !== "landed") return null;
+        const told = land(c, game);
+        caught = c.kind === 0;
+        return told;
       },
-      get caught() { return game.phase === "landed" && c.kind === 0; },
+      get caught() { return caught; },
     };
   };
 

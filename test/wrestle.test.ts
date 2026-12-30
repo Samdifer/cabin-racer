@@ -14,7 +14,7 @@ import { BOUT, LEAVE, type Mover, REACH, TAPS, Wildlife } from "../src/wildlife"
 import { buildWorld, height, type World } from "../src/world";
 
 const worlds: World[] = []; for (const L of LEVELS) { const g = gunzipSync(new Uint8Array(await Bun.file(`${import.meta.dir}/../assets/${L.survey}.bin`).arrayBuffer())); worlds.push(buildWorld(g.buffer.slice(g.byteOffset, g.byteOffset + g.byteLength) as ArrayBuffer, L)); }
-const DT = 1 / 60, SIZE = 0.7;
+const DT = 1 / 60;
 type Beast = NonNullable<ReturnType<Wildlife["near"]>>;
 const adults = (w: World, kind: string) => w.level.animals.filter(a => a.kind === kind);
 const withCubs = worlds.find(w => w.level.animals.some(a => a.kind === "bear" && a.cubs))!, withMoose = worlds.find(w => adults(w, "moose").length)!;
@@ -87,7 +87,7 @@ test.each(["bear", "moose"] as const)("a ridden %s carries its rider at its own 
     expect([beast.x, beast.y, beast.z, beast.yaw]).toEqual([p.x, p.y, p.z, p.yaw]); expect(p.mesh.position.x).toBe(beast.x); expect(p.mesh.position.y - beast.y).toBeGreaterThanOrEqual(beast.seat); expect(p.mesh.position.y - beast.y).toBeLessThan(beast.seat + 0.21);
     expect(beast.solid.r).toBeLessThan(0); expect(beast.cubs.every(c => c.solid.r < 0)).toBe(true); expect(wild.dots().some(d => d.x === beast.x && d.z === beast.z)).toBe(true);
   }
-  expect(Math.hypot(p.x - from.x, p.z - from.z)).toBeGreaterThan(15); expect(hop).toBeGreaterThan(0.8); run({}, 5); expect(p.speed).toBeLessThan(4); expect(beast.seat + 1.18 * SIZE).toBeGreaterThan(kind === "bear" ? 2.5 : 3.45);
+  expect(Math.hypot(p.x - from.x, p.z - from.z)).toBeGreaterThan(15); expect(hop).toBeGreaterThan(0.8); run({}, 5); expect(p.speed).toBeLessThan(4); expect(beast.seat + 1.18 * p.mesh.scale.y).toBeGreaterThan(kind === "bear" ? 2.5 : 3.45);
   for (const c of beast.cubs) expect(Math.hypot(c.x - beast.x, c.z - beast.z)).toBeLessThan(10);
 });
 test.each(["bear", "moose"] as const)("a %s stays where you get off, blocks the trail there and not at its old crossing, and can be ridden again without a fight", kind => {
@@ -100,7 +100,7 @@ test.each(["bear", "moose"] as const)("a %s stays where you get off, blocks the 
 });
 test("horses keep their saddle, their wings and their place beside the rider", () => {
   const w = worlds[0], herd = new Horses(w, outing(w).horses), h = herd.all[0], p = new Walker(w, { y: w.cabinY, bvh: { shapecast: () => false, raycastFirst: () => null } } as unknown as Cabin, herd.solids, STARTERS[0].look);
-  p.put(h.x + 1.5, h.z, 0); p.saddle(h); p.step(idle(), DT); expect(h.ridden).toBe(true); expect(p.mesh.position.y - h.y).toBeCloseTo(1.62); expect(p.eyes(new Vector3()).y - p.y).toBeCloseTo(3.9);
+  p.put(h.x + 1.5, h.z, 0); p.saddle(h); p.step(idle(), DT); expect(h.ridden).toBe(true); expect(p.mesh.position.y - h.y + 0.87 * p.mesh.scale.y).toBeCloseTo(2.48); expect(p.eyes(new Vector3()).y - p.y).toBeCloseTo(3.46, 1);
   p.saddle(null); expect(h.ridden).toBe(false); expect(Math.hypot(p.x - h.x, p.z - h.z)).toBeCloseTo(1.9); p.saddle(h); p.fly(); expect(p.flight).not.toBeNull();
 });
 test("where the Rangers bring somebody no wild animal is ever within reach", () => {

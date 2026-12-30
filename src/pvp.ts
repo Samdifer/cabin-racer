@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { MeshBVH } from "three-mesh-bvh";
-import { height, type World } from "./world";
+import { height, roofProfile, type World } from "./world";
 import { clamp, wrapAngle } from "./util";
 import { turnRate } from "./birds";
 
@@ -173,7 +173,11 @@ export function obstacles(w: World, cabin: { y: number; bvh: Pick<MeshBVH, "rayc
   };
 }
 function house(h: World["houses"][number], a: Vec, b: Vec) {
-  const c = Math.cos(h.yaw), s = Math.sin(h.yaw), deep = h.d / 2 + 0.6, sides = (p: Vec) => { const dx = p.x - h.x, dz = p.z - h.z, x = dx * c - dz * s, z = dx * s + dz * c, up = p.y - h.y - 9.8; return [x - h.w / 2, -x - h.w / 2, z - h.d / 2, -z - h.d / 2, up + 4 * z / deep, up - 4 * z / deep]; };
+  const c = Math.cos(h.yaw), s = Math.sin(h.yaw), deep = h.d / 2 + 0.6, { eave, rise } = roofProfile(h);
+  const sides = (p: Vec) => {
+    const dx = p.x - h.x, dz = p.z - h.z, x = dx * c - dz * s, z = dx * s + dz * c, up = p.y - h.y - eave - rise;
+    return [x - h.w / 2, -x - h.w / 2, z - h.d / 2, -z - h.d / 2, up + rise * z / deep, up - rise * z / deep];
+  };
   const p = sides(a), q = sides(b); let enter = 0, leave = 1;
   for (let i = 0; i < p.length; i++) { if (p[i] > 0 && q[i] > 0) return Infinity; if (p[i] > 0) enter = Math.max(enter, p[i] / (p[i] - q[i])); else if (q[i] > 0) leave = Math.min(leave, p[i] / (p[i] - q[i])); }
   return enter <= leave ? enter : Infinity;

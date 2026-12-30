@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Controls } from "../src/input";
 import { inventory, type Loadout, logButtons } from "../src/journal";
-import { DRINK, drinkCocoa, Logbook } from "../src/logbook";
+import { DRINK, drinkCocoa, Logbook, markBreed } from "../src/logbook";
 import { riderPanel } from "../src/panel";
 import type { Destination } from "../src/real";
 import { STARTERS } from "../src/rider";
@@ -252,4 +252,40 @@ test("from the flight ceiling straight above, or facing away, the pin still has 
     cam.position.set(px, py, pz); cam.lookAt(tx, py, tz); cam.updateMatrixWorld(); const m = mark(0, 3, 0, { x: px, z: pz }, cam);
     expect(Math.abs(m.x)).toBeLessThanOrEqual(.84); expect(m.y).toBeGreaterThanOrEqual(-.1); expect(m.y).toBeLessThanOrEqual(.62); expect(m.far).toBeCloseTo(Math.hypot(px, pz), 6);
   }
+});
+test("a saved catch can be opened from either rider's live panel", () => {
+  const g = ride(); g.book.discover({ track: "valley", name: "Rainbow trout", x: 1, z: 2, inches: 17 });
+  for (const p of [g.open(0), g.open(1)]) {
+    expect(p.get("guide")?.textContent).toBe("Wildlife"); p.get("guide")!.click(); expect(p.root.attrs.get("data-page")).toBe("guide");
+    p.root.querySelectorAll("button").find(e => e.textContent === "Fish")!.click(); expect(p.root.textContent).toContain("Rainbow trout"); expect(p.root.textContent).toContain("17 in");
+  }
+});
+test("each rider browses the wildlife on their own, from the one shared log, while the other rides", () => {
+  const g = ride(), a = g.open(0), b = g.open(1), marked = (p: typeof a) => p.root.querySelectorAll(".animal").filter(e => e.attrs.get("aria-pressed") === "true").map(e => e.id.split("-").at(-1));
+  g.book.discover({ track: "valley", name: "Lake trout", x: 1, z: 2, inches: 17 }); g.book.discover({ track: "real", name: "Lake trout", x: 1, z: 2, inches: 31 });
+  a.get("guide")!.click(); b.get("guide")!.click(); g.frame(); expect(a.lit()).toBe("guide");
+  a.get("family-2")!.click(); a.get("animal-3")!.click(); g.frame(); expect(a.lit()).toBe("animal-3");
+  expect(a.root.textContent).toContain("1 / 4 found"); expect(a.get("animal-3")!.textContent).toContain("✓ Found"); expect(a.get("animal-0")!.textContent).toContain("Not seen");
+  const note = a.get("animal-note")!.textContent; for (const s of ["Lake trout", "Use the Deepwater rod.", "Best catch · 31 in", "Whole Valley Fantasy · 17 in", "Whole Valley Realistic · 31 in"]) expect(note).toContain(s);
+  expect(b.get("animal-note")!.textContent).toContain("Moose"); expect(marked(b)).toEqual(["0"]); b.get("family-1")!.click(); b.get("animal-4")!.click(); expect(b.get("animal-note")!.textContent).toContain("Common raven"); expect(b.root.textContent).toContain("0 / 10 found"); expect(marked(a)).toEqual(["3"]);
+  const ids = page.all.map(e => e.id).filter(Boolean); expect(new Set(ids).size).toBe(ids.length); expect(focus).toBeNull();
+  g.tap(0, 2); expect([a, b].map(p => p.root.attrs.get("data-page"))).toEqual(["map", "guide"]); g.tap(0, 2); expect(a.root.attrs.get("data-page")).toBe("inventory"); expect(a.root.textContent).toContain("800 pts");
+  a.get("jobs")!.click(); expect(a.root.textContent).toContain("0 of 7 paid"); a.get("guide")!.click(); expect(a.get("animal-note")!.textContent).toContain("Best catch · 31 in");
+  g.tap(0, 1); g.press(0, 7); expect(g.frame()[0].throttle).toBe(1); expect(b.root.isConnected).toBe(true);
+});
+test("a discovery by either rider shows in both open guides without moving the scroll, the pick or the cursor", () => {
+  const g = ride(), open = [g.open(0), g.open(1)], bags = open.map(p => p.root.querySelector(".rider-bag")!);
+  for (const p of open) { p.get("guide")!.click(); p.get("family-2")!.click(); p.get("animal-1")!.click(); p.p.tick(10); } g.frame(); bags.forEach((e, i) => { e.scrollTop = 40 + i; });
+  const cards = open.map(p => p.get("animal-1")); g.sleds[0].drink = 40; for (const p of open) p.p.tick(20); expect(open.map(p => p.get("animal-1"))).toEqual(cards);
+  g.book.discover({ track: "valley", name: "Cutthroat trout", x: 1, z: 2, inches: 12 }); for (const p of open) p.p.tick(30); g.frame();
+  for (const p of open) { expect(p.get("animal-note")!.textContent).toContain("Best catch · 12 in"); expect(p.lit()).toBe("animal-1"); } expect(bags.map(e => e.scrollTop)).toEqual([40, 41]);
+  g.book.discover({ track: "valley", name: "Cutthroat trout", x: 1, z: 2, inches: 19 }); for (const p of open) { p.p.tick(40); expect(p.get("animal-note")!.textContent).toContain("Best catch · 19 in"); }
+  open[0].get("inventory")!.click(); expect(bags[0].scrollTop).toBe(0); open[0].get("guide")!.click(); expect(bags[0].scrollTop).toBe(40);
+  g.all[1].axes[3] = 1; g.frame(); expect(bags[1].scrollTop).toBeGreaterThan(41); expect(bags[0].scrollTop).toBe(40);
+});
+test("the horse page lists only the breeds this rider marked, also when one is marked while it is open", () => {
+  const g = ride(), open = [g.open(0), g.open(1)]; markBreed(g.book.packs[0], "paint", { track: "valley", x: 1, z: 2 });
+  for (const p of open) { p.get("guide")!.click(); p.get("animal-4")!.click(); p.p.tick(10); } const done = () => open.map(p => p.root.querySelectorAll(".done").map(e => e.kids[0]));
+  expect(done()).toEqual([["✓ Paint horse"], []]); markBreed(g.book.packs[1], "draft", { track: "valley", x: 1, z: 2 }); for (const p of open) p.p.tick(20);
+  expect(done()).toEqual([["✓ Paint horse"], ["✓ Draft horse"]]); expect(open[1].root.textContent).toContain("1 of 4"); expect(g.book.finds).toEqual([]);
 });

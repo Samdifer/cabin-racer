@@ -112,6 +112,16 @@ for (const level of MAPS) describe(level.id, () => {
     if (level.id === "real") for (const [id, role] of [["visitor", "ranger"], ["marina", "marina"], ["butcher", "butcher"], ["barn", "stable"], ["lookout", "lookout"], ["clark", "clerk"], ["school", "visitor"]] as const) expect(doors.get(id)?.role, id).toBe(role);
   });
 
+  if (level.id === "quay" || level.id === "creek") test("the short routes keep the familiar roads and the same neighbours as the valley", async () => {
+    const { w, doors } = await get(level);
+    expect(w.houses.filter(h => h.home)).toHaveLength(level.id === "quay" ? 22 : 21);
+    for (const [east, name] of [[32, "Mountain Loft"], [468, "Ranch House"], [509, "Ranch Barn"], [-293, "Log Cabin"]] as const) {
+      const i = w.houses.findIndex(h => h.x === east);
+      expect(doors.all[i].name).toBe(name);
+      expect(w.houses[i].w).toBeLessThan(15);
+    }
+  });
+
   test("house doors face out of the walls they are in, nearly all at the front", async () => {
     const { w, doors } = await get(level); let moved = 0;
     w.houses.forEach((h, i) => {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Build } from "./build";
-import { person } from "./figure";
+import { person, seatBase, STANDING } from "./figure";
 import type { Fx } from "./fx";
 import { plastic, shared } from "./light";
 import { shape } from "./rig";
@@ -11,7 +11,7 @@ import { height, type World } from "./world";
 
 /** The horses that race in place of the sleds run on rainbows. Seven colours of brick, from the outside in. */
 export const RAINBOW = [0xff2d3f, 0xff8a1f, 0xffd91f, 0x37d64c, 0x1fc4e8, 0x3f62ff, 0xb44dff];
-const SIZE = 1.15, HIP = 1.56, KNEE = 0.76, SEAT = 1.64, shiny = plastic({ roughness: 0.3 });
+const SIZE = 1.15, HIP = 1.56, KNEE = 0.76, SEAT = seatBase(2.5 * SIZE) / SIZE, shiny = plastic({ roughness: 0.3 });
 /** Mane and tail: they glow, and they stream back from where they grow. How far a brick swings depends on how far out it sits. */
 function flowing() { const m = new THREE.MeshBasicMaterial({ vertexColors: true }); m.color.setScalar(1.5); m.onBeforeCompile = s => { s.uniforms.clock = shared.clock; s.vertexShader = `uniform float clock;\n${s.vertexShader}`.replace("#include <begin_vertex>", "vec3 transformed = position; float out_ = max(0., position.z); transformed.y += sin(position.z*2.1-clock*11.+position.x*3.)*.13*out_; transformed.x += sin(position.z*1.5-clock*7.+position.y*2.)*.1*out_;"); }; return m; }
 const FLOW = flowing(), HOOF = new THREE.MeshBasicMaterial({ color: 0xffffff }), WING = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.86, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); WING.forceSinglePass = true; WING.color.setScalar(0.62); export { WING };
@@ -51,7 +51,7 @@ export class Steed {
     const part = (k: string, make: () => THREE.BufferGeometry, m: THREE.Material, to: THREE.Object3D, solid = true) => { const o = new THREE.Mesh(shape(k, make), m); o.castShadow = solid; to.add(o); return o; }, dye = `${coat} ${trim}`;
     const inst = (k: string, make: () => THREE.BufferGeometry, m: THREE.Material, n: number, solid = true) => { const o = new THREE.InstancedMesh(shape(k, make), m, n); o.castShadow = solid; o.boundingSphere = LEG_BOUND; this.body.add(o); return o; };
     part(`barrel ${dye}`, () => barrel(coat, trim), shiny, this.body); this.head.position.set(0, 2.1, -0.95); this.body.add(this.head); part(`neck ${dye}`, () => neck(coat, trim), shiny, this.head); part("mane", mane, FLOW, this.head, false); this.brush = part("tail", tail, FLOW, this.body, false); this.brush.position.set(0, 2.32, 1.4);
-    this.rider = part(`ride ${JSON.stringify(look)}`, () => person(look, "ride"), shiny, this.body); this.rider.scale.setScalar(0.72); this.rider.position.set(0, SEAT, 0.12);
+    this.rider = part(`ride ${JSON.stringify(look)}`, () => person(look, "ride"), shiny, this.body); this.rider.scale.setScalar(STANDING / SIZE); this.rider.position.set(0, SEAT, 0.12);
     this.upper = inst(`upper ${coat}`, () => upper(coat), shiny, 4); this.lower = inst(`lower ${coat}`, () => lower(coat), shiny, 4); this.hooves = inst("hoof", hoof, HOOF, 4, false);
     this.wings = inst("wing", wing, WING, 2, false); this.wings.visible = false; this.wings.renderOrder = 6;
     this.group.add(this.body); this.group.scale.setScalar(SIZE); this.pose(0);

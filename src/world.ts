@@ -1,5 +1,7 @@
 import { packTrails } from "./packTrails";
 import { trails } from "./trails";
+import type { Homestead } from "./homestead";
+import { driveways, plots, quayEast } from "./quay";
 import { grade, type Roadbed } from "./grade";
 import { clamp, hash2, lerp, noise, rng, smooth } from "./util";
 import type { Level, Place } from "./levels";
@@ -18,7 +20,9 @@ export interface Road { name: string; line: Place[]; width?: number; kind?: "roa
 interface Head { buildings?: [number,number,number,number,number,string][]; grid?: { cell?: number; treeScale?: number; delta2?: boolean; detail?: { col: number; row: number; cols: number; rows: number }; cols: number; rows: number; x0: number; z0: number; step: number; nx: number; nz: number }; lake: number; iceAt?: number; base: number; nearScale: number; farScale: number; roads: Road[]; creek: [number, number][][]; parts: Record<string, [number, number, string]> }
 export interface Trees { n: number; x: Float32Array; z: Float32Array; y: Float32Array; size: Float32Array; width?: Float32Array; kind: Uint8Array; /** Lying in bits until this time, and what time it is now. */ gone: Float32Array; now: number }
 export const girth = (t: Trees, k: number) => t.width ? t.width[k] : t.size[k];
-export interface House { name?: string; x: number; z: number; y: number; yaw: number; roof: number; w: number; d: number }
+export interface House { home?: Homestead; name?: string; x: number; z: number; y: number; yaw: number; roof: number; w: number; d: number }
+const standardRoof = { eave: 5.8, rise: 4 };
+export const roofProfile = (h: House) => h.home ?? standardRoof;
 export interface World extends Land {
   level: Level; /** Highest ground a sled can reach, and the height of Steamboat Lake: 0 at the cabin, far below on the mountain levels. */ top: number; iceY: number;
   beds: Roadbed[];
@@ -90,7 +94,13 @@ function shapeLand(h: Float32Array, kind: Uint8Array, g: Land & Pick<World, "far
 /** Read the baked survey and build the playable land: exaggerated relief, the carved trail, roads, yards and trees. */
 export function buildWorld(raw: ArrayBuffer, L: Level): World {
   const len = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, len))) as Head, base = 4 + len;
-  if (L.route) for (const r of head.roads) if (r.name === LAKE_TRAIL) r.line = overDam(r.line);
+  if (L.route) {
+    for (const r of head.roads) {
+      if (r.name === LAKE_TRAIL) r.line = overDam(r.line);
+      if (r.name === "The Quay") for (const [x, n] of quayEast) r.line.push([x, n]);
+    }
+    for (const drive of driveways) head.roads.push({ name: "", line: drive.map(([x, n]) => [x, n]), width: 4.2, kind: "road" });
+  }
   const part = (k: string) => head.parts[k];
   const u16 = (k: string) => new Uint16Array(raw, base + part(k)[0], part(k)[1]);
   const big = head.grid, cell = big?.cell ?? CELL, unit = big?.treeScale ?? 8;
@@ -120,7 +130,18 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
     }
   }
   const cabinY = flat(0, 0, 14, 12); for (const [x, north, r, fade = 14] of L.yards ?? []) flat(x, -north, r, fade);
-  const houses = L.roofs.map(([x, n, deg, roof], i): House => ({ x, z: -n, y: flat(x, -n, 9, 9), yaw: (deg * Math.PI) / 180, roof, w: 11.2 + (i % 3) * 1.6, d: 8 + (i % 2) * 1.6 }));
+  const houses = L.roofs.map(([x, n, deg, roof], i): House => {
+    const house: House = { x, z: -n, y: flat(x, -n, 9, 9), yaw: (deg * Math.PI) / 180, roof, w: 11.2 + (i % 3) * 1.6, d: 8 + (i % 2) * 1.6 };
+    if (L.id === "quay" || L.id === "creek") {
+      const match = plots.find(([east, north]) => Math.hypot(x - east, n - north) < 8);
+      if (match) {
+        const [, , , , , color, kind, eave, rise] = match;
+        house.roof = color;
+        house.home = { kind, eave, rise: Math.min(rise, house.d * 0.46) };
+      }
+    }
+    return house;
+  });
 
   for (const [x,n,deg,width,depth,name] of head.buildings ?? []) {
     const y = flat(x,-n,Math.min(11,Math.hypot(width,depth)*.48),6);
@@ -138,6 +159,20 @@ export function buildWorld(raw: ArrayBuffer, L: Level): World {
   const beds = L.route ? grade(head.roads,G,h,kind,(x,z)=>sample(h,G,x,z),ROAD) : [];
   if (L.route) packTrails(G, kind, trails, SNOW, ROAD);
   if (L.route) {
+    for (const [x, north, degrees, w, d, roof, style, eave, rise, yard] of plots) {
+      const z = -north, yaw = degrees * Math.PI / 180, y = yard ? sample(h, G, yard[0], -yard[1]) : sample(h, G, x, z);
+      const c = Math.cos(yaw), s = Math.sin(yaw), reach = Math.hypot(w, d) / 2 + 13;
+      for (let j = cj(z - reach); j <= cj(z + reach); j++) for (let i = ci(x - reach); i <= ci(x + reach); i++) {
+        const o = j * cols + i, surface = kind[o] & 127;
+        if (surface === ICE || surface === ROAD || surface === PAD) continue;
+        const dx = px(i) - x, dz = pz(j) - z;
+        const outside = Math.max(Math.abs(dx * c - dz * s) - w / 2, Math.abs(dx * s + dz * c) - d / 2);
+        if (outside >= 9) continue;
+        h[o] = lerp(y, h[o], smooth(3.6, 9, outside));
+        if (outside < 3.6) kind[o] = PAD;
+      }
+      houses.push({ x, z, y, yaw, w, d, roof, home: { kind: style, eave, rise } });
+    }
     // The approach beside the garage shares the elevation of the bottom riser.
     for (let j=cj(-40);j<=cj(40);j++) for (let i=ci(-40);i<=ci(40);i++) {
       const d=Math.hypot(px(i),pz(j)), o=j*cols+i;

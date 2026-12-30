@@ -157,8 +157,40 @@ test("riding on past a missed double-wide checkpoint pays nothing, and Tom's tow
   sim.toTrail(me); expect(me.along).toBeLessThan(k*STEP);
 });
 
+test("The Quay continues past the fork to the east house and barn", () => {
+  const quay = world.roads.find(r => r.name === "The Quay")!;
+  expect(quay.line.at(-1)).toEqual([453, -90]);
+  for (const [x, n] of quay.line) expect(kindAt(world, x, -n)).toBe(ROAD);
+  const at = (x: number, north: number) => world.nearbyHouses(x, -north).find(h => wall(h, x, -north, 0));
+  expect(at(475, -39)?.home?.kind).toBe("cross");
+  expect(at(510, -108)?.home?.kind).toBe("barn");
+  expect(at(-289, -338)?.roof).toBe(0x28787a);
+  expect(at(-1867, -1)?.home?.kind).toBe("cross");
+  expect(at(719, -4005)?.home?.kind).toBe("cabin");
+  expect(at(3469, -7879)?.home?.kind).toBe("barn");
+});
+
+test("the new houses have level foundations, clear doors and no trees through the walls", () => {
+  const homes = world.houses.filter(h => h.home);
+  expect(homes).toHaveLength(165);
+  const issues: string[] = [];
+  for (const h of homes) {
+    const c = Math.cos(h.yaw), s = Math.sin(h.yaw), where = h.x + ", " + -h.z;
+    for (const i of around(world, h.x, h.z, Math.hypot(h.w, h.d) / 2 + 3))
+      if (wall(h, world.trees.x[i], world.trees.z[i], 1.5)) issues.push("tree at " + where);
+    for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) {
+      const u = h.w * (i / 20 - 0.5), v = h.d * (j / 20 - 0.5);
+      const x = h.x + c * u + s * v, z = h.z - s * u + c * v;
+      if (Math.abs(height(world, x, z) - h.y) > 0.25) issues.push("foundation at " + where);
+    }
+    const x = h.x - c * h.w / 5 + s * (h.d / 2 + 1.1), z = h.z + s * h.w / 5 + c * (h.d / 2 + 1.1);
+    if (Math.abs(height(world, x, z) - h.y) > 0.3 || world.nearbyHouses(x, z).some(o => wall(o, x, z, 0.6))) issues.push("entry at " + where);
+  }
+  expect(issues).toEqual([]);
+});
+
 test("a sled fits between the buildings along each mapped road",()=>{
-  expect(world.houses).toHaveLength(585);
+  expect(world.houses.filter(h => !h.home)).toHaveLength(585);
   const blocked:string[]=[];
   for (const {road,x,z} of world.beds) {
     if (road.kind!=="road") continue;

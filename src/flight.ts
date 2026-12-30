@@ -1,6 +1,6 @@
 import type { Circle, Input } from "./sim";
 import { clamp, damp, lerp, smooth, wrapAngle } from "./util";
-import { edge, girth, height, key, type World } from "./world";
+import { edge, girth, height, key, roofProfile, type World } from "./world";
 
 /** Whoever can fly: a sled, or a walker on a horse. */
 export interface Flyer { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number }
@@ -86,7 +86,12 @@ export class Flight {
       const dx = b.x - t.x[k], dz = b.z - t.z[k], d = Math.hypot(dx, dz), wide = width * (t.kind[k] ? (up < 2.5 ? 0.3 : 1.6) : 2.8 * (1 - up / 12)); if (d > wide + 0.8) continue;
       /* The branches come first, so what counts is how close to the trunk you would pass. */ const miss = dx * Math.cos(b.yaw) + dz * Math.sin(b.yaw), hard = this.v > SOFT && up < tall * 0.85 && Math.abs(miss) < 0.8 + width * 0.4; if (!hard) { this.v *= 0.7; const side = Math.sign(miss) || 1; this.turn += side * 0.9; this.bank += side * 0.5; } return { tree: k, hard };
     }
-    const wall = { tree: -1, hard: true }; for (const h of w.nearbyHouses(b.x,b.z)) { const dx = b.x - h.x, dz = b.z - h.z, c = Math.cos(h.yaw), s = Math.sin(h.yaw), x = Math.abs(dx * c - dz * s), z = Math.abs(dx * s + dz * c); if (x < h.w / 2 + 0.6 && z < h.d / 2 + 0.6 && b.y < h.y + 5.8 + 4 * (1 - z / (h.d / 2 + 0.6))) return wall; }
+    const wall = { tree: -1, hard: true };
+    for (const h of w.nearbyHouses(b.x, b.z)) {
+      const dx = b.x - h.x, dz = b.z - h.z, c = Math.cos(h.yaw), s = Math.sin(h.yaw), { eave, rise } = roofProfile(h);
+      const x = Math.abs(dx * c - dz * s), z = Math.abs(dx * s + dz * c), deep = h.d / 2 + 0.6;
+      if (x < h.w / 2 + 0.6 && z < deep && b.y < h.y + eave + rise * (1 - z / deep)) return wall;
+    }
     if (b.x > CABIN.x0 && b.x < CABIN.x1 && b.z > CABIN.z0 && b.z < CABIN.z1 && b.y < w.cabinY + CABIN.top) return wall;
     for (const c of lumps) if (!c.soft && c.r > 0 && c.r <= 6 && (c.x-b.x)**2+(c.z-b.z)**2 < (c.r+.6)**2 && b.y < (c.top ?? g + 3)) return wall;
     /* How squarely the snow meets you. */ if (b.y > g + 1) return null; const nx = (height(w, b.x - 1.5, b.z) - height(w, b.x + 1.5, b.z)) / 3, nz = (height(w, b.x, b.z - 1.5) - height(w, b.x, b.z + 1.5)) / 3; return -(b.vx * nx + b.vy + b.vz * nz) / Math.hypot(nx, 1, nz) > HARD ? wall : null;
@@ -95,7 +100,10 @@ export class Flight {
   /** The top of whatever stands here: snow, a house. */
   private top(x: number, z: number, w: World, lumps: readonly Circle[]) {
     const g = height(w, x, z); let y = g;
-    for (const h of w.nearbyHouses(x,z)) if ((h.x-x)**2+(h.z-z)**2 < (Math.hypot(h.w,h.d)*.5+5)**2) y=Math.max(y,h.y+12);
+    for (const h of w.nearbyHouses(x, z)) if ((h.x - x) ** 2 + (h.z - z) ** 2 < (Math.hypot(h.w, h.d) * 0.5 + 5) ** 2) {
+      const { eave, rise } = roofProfile(h);
+      y = Math.max(y, h.y + eave + rise + 2.2);
+    }
     for (const c of lumps) if (c.r > 0 && (c.x-x)**2+(c.z-z)**2 < (c.r+5)**2) y = Math.max(y, c.top ?? g + (c.r > 10 ? 17 : c.r > 5 ? 12 : 4));
     return y;
   }

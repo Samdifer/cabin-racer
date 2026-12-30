@@ -3,7 +3,7 @@ import { RODS } from "./fishing";
 import { huntMap, type Hunting } from "./huntMap";
 import type { Pane, Scheme } from "./input";
 import { jobBoard, type JobShelf } from "./jobsheet";
-import { type Bag, cupStatus, inventory, type Shelf, stock } from "./journal";
+import { type Bag, cupStatus, type GuideShelf, inventory, type Shelf, stock, wildlife } from "./journal";
 import { distance, el, type Map2, PIN, type Pinned, rich } from "./ui";
 import { clamp } from "./util";
 import { type Destination, STOPS } from "./real";
@@ -62,7 +62,7 @@ export function mapPaper(whole: HTMLElement, bounds: () => Bounds, id: string, o
     for (const ring of rings) ring.setAttribute("r", String(14 / k));
   };
   const named = el("div", { class: "trail-name", role: "status" });
-  const frame = el("div", { class: "map-frame" }, paper, trails ? el("div", { class: "map-over" }, split ? el("div", { class: "trail-legend" }, ...trailKeys("short")) : null, named, el("small", {}, "© OpenStreetMap contributors, USFS & Colorado Parks and Wildlife, for play only")) : null);
+  const frame = el("div", { class: "map-frame" }, paper, trails ? el("div", { class: "map-over" }, split ? el("div", { class: "trail-legend" }, ...trailKeys("short")) : null, named, el("small", {}, "© OpenStreetMap contributors · Overture Maps · USFS · Colorado Parks and Wildlife · For play only")) : null);
   const flag = el("button", { id: id + "pin", "data-pad": 3 });
   flag.addEventListener("click", () => { if (aim) put(aim); else place(true); });
   flag.addEventListener("keydown", e => {
@@ -291,8 +291,8 @@ export function destinations(id: string, show: (x: number, z: number, zoom: numb
   refresh();
   return { group, sync: () => { if (rider?.destination !== selected) refresh(); } };
 }
-export type Page = "map" | "inventory" | "jobs";
-const PAGES = { map: "Map", inventory: "Inventory", jobs: "Jobs" } as const;
+export type Page = "map" | "inventory" | "guide" | "jobs";
+const PAGES = { map: "Map", inventory: "Inventory", guide: "Wildlife", jobs: "Jobs" } as const;
 export interface RiderPanelParts {
   seat: number; name: string; color: string; bag: Bag; map: Pick<Map2, "bounds" | "live">;
   viewOnly: boolean; first?: Page;
@@ -306,7 +306,7 @@ export interface RiderPanel { readonly root: HTMLElement; tick(now: number): voi
 
 /** One rider's map and inventory, over their own picture while everybody goes on riding. Put `root` on the page before `open`. */
 export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
-  const id = `rider-${o.seat}-`, who = `P${o.seat + 1}`, shelf: Shelf = { player: o.seat, selection: "binoculars", idPrefix: id, viewOnly: o.viewOnly }, work: JobShelf = { player: o.seat, idPrefix: id };
+  const id = `rider-${o.seat}-`, who = `P${o.seat + 1}`, shelf: Shelf = { player: o.seat, selection: "binoculars", idPrefix: id, viewOnly: o.viewOnly }, work: JobShelf = { player: o.seat, idPrefix: id }, field: GuideShelf = { player: o.seat, group: 0, species: 0, idPrefix: id };
   const bag: Bag = { ...o.bag, photo: (name, look) => { const image = o.bag.photo(name, look); image.decoding = "sync"; return image; } };
   let page: Page = "map", next = 0, seen = "", told = "", release = () => {}, hunt: ReturnType<typeof huntMap> | undefined;
   const canvas = el("canvas", { class: "whole", role: "img", "aria-label": "Live map" }) as HTMLCanvasElement;
@@ -326,14 +326,14 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
     el("div", { class: "map-zoom", role: "group", "aria-label": "Map view" }, chart.smaller, chart.fit, chart.larger, chart.find),
     el("div", { class: "rider-map-actions" }, el("div", { class: "rider-pan", role: "group", "aria-label": "Pan" }, ...arrows), chart.pinTools),
     stops?.group ?? null);
-  const tabs = (["map", "inventory", "jobs"] as const).map(p => ({ p, e: el("button", { id: id + p, click: () => { if (page !== p) turn(p); } }, PAGES[p]) }));
+  const tabs = (["map", "inventory", "guide", "jobs"] as const).map(p => ({ p, e: el("button", { id: id + p, click: () => { if (page !== p) turn(p); } }, PAGES[p]) }));
   if (o.hunting && stops) hunt = huntMap({ id, hunting: o.hunting, pack: () => bag.book.packs[o.seat], at: o.at, bounds: () => o.map.bounds, whole: canvas, chart, group: stops.group, changed: lost => { if (lost && page === "map") bind(lost); } });
   const live = el("span", { class: "rider-live", role: "status" });
   const say = (news = "") => { live.textContent = news || "Game live"; live.classList.toggle("news", !!news); };
   const owned = () => { const p = bag.book.packs[o.seat]; return p.owned ?? p.rod; };
   let rods = owned();
   const close = () => { chart.dispose(); release(); root.remove(); canvas.width = 0; o.closed(); };
-  const root = el("section", { class: "rider-panel", "data-seat": o.seat, "aria-label": `Map, inventory and jobs for ${o.name}, player ${o.seat + 1}`, /* A click must not take the page's focus, or the other rider's keys would press this button. */ mousedown: e => e.preventDefault() },
+  const root = el("section", { class: "rider-panel", "data-seat": o.seat, "aria-label": `Map, inventory, wildlife and jobs for ${o.name}, player ${o.seat + 1}`, /* A click must not take the page's focus, or the other rider's keys would press this button. */ mousedown: e => e.preventDefault() },
     el("div", { class: "rider-bar" }, el("strong", {}, who), o.name === `Player ${o.seat + 1}` ? null : el("span", { class: "rider-name" }, o.name), live, ...tabs.map(t => t.e),
       el("button", { class: "back", id: id + "close", click: close }, "Close")),
     frame, body, el("div", { class: "rider-foot" }, nav, keys));
@@ -343,12 +343,17 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
   const bind = (selected: string) => {
     release = o.bind({ root, selected, ...(page === "map" ? chart.pad : { stick: (_, y, dt) => { body.scrollTop += y * dt * 800; } }) });
   };
+  const tops: Record<Page, number> = { map: 0, inventory: 0, guide: 0, jobs: 0 };
+  const state = () => page === "guide" ? JSON.stringify([bag.book.finds, bag.book.packs[o.seat].breeds]) : stock(bag, o.seat);
   const fill = (to = "") => {
     const top = body.scrollTop, lit = root.querySelector(".seat-focus")?.id, held = body.contains(document.activeElement) ? document.activeElement?.id : "";
     if (shelf.selection === "boots" && bag.carried(o.seat)?.skis) shelf.selection = "skis";
-    const jobs = page === "jobs"; seen = stock(bag, o.seat); body.replaceChildren(); if (jobs) jobBoard(bag.book, work, body, fill); else inventory(bag, shelf, body, fill); body.scrollTop = top;
+    seen = state(); body.replaceChildren(); if (page === "jobs") jobBoard(bag.book, work, body, fill); else if (page === "guide") wildlife(bag.book, field, body, fill); else inventory(bag, shelf, body, fill); body.scrollTop = top;
     const slot = id + "gear-" + shelf.selection;
-    if (jobs) { const e = to ? root.querySelector<HTMLElement>("#" + to) : null; if (e) { bind(to); reveal(e, body); } } else if (to) {
+    if (page !== "inventory") {
+      const e = to ? root.querySelector<HTMLElement>("#" + to) : null, note = root.querySelector<HTMLElement>(`#${id}animal-note`);
+      if (e) { bind(to); if (note) reveal(note, body); reveal(e, body); }
+    } else if (to) {
       const use = root.querySelector<HTMLElement>(`#${id}use-item:enabled`);
       say(owned() > rods ? "Bought " + RODS[owned()].name : ""); rods = owned();
       bind(use?.id ?? slot);
@@ -361,15 +366,15 @@ export function riderPanel(o: RiderPanelParts, host: HTMLElement): RiderPanel {
     next = now + .25;
     const hint = o.hint(page); if (hint !== told) { told = hint; keys.replaceChildren(...rich(o.kind(), hint)); }
     if (page === "map") { stops?.sync(); hunt?.sync(); return o.map.live(o.seat ? 2 : 1, canvas, hunt?.active); }
-    if (stock(bag, o.seat) !== seen) return fill();
+    if (state() !== seen) return fill();
     const left = page === "inventory" && shelf.selection === "cocoa" ? Math.ceil(bag.carried(o.seat)?.drink ?? 0) : 0;
     if (left) root.querySelector(`#${id}item-status`)!.textContent = cupStatus(left);
   };
   const turn = (to: Page) => {
-    page = to; root.setAttribute("data-page", to);
+    tops[page] = body.scrollTop; page = to; root.setAttribute("data-page", to);
     frame.hidden = nav.hidden = to !== "map"; body.hidden = to === "map";
     for (const t of tabs) { t.e.setAttribute("aria-pressed", String(t.p === to)); if (t.p === (to === "map" ? "inventory" : "map")) t.e.setAttribute("data-pad", "2"); else t.e.removeAttribute("data-pad"); }
-    say(); if (to !== "map") fill();
+    say(); if (to !== "map") { fill(); body.scrollTop = tops[to]; }
     next = 0; tick(0); bind(id + to);
   };
   host.append(root); chart.zoom(1); turn(o.first ?? "map");
