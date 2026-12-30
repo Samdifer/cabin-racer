@@ -345,6 +345,25 @@ button.map span,.map-preview span{position:absolute;bottom:0;left:50%;transform:
   .half .hud.duel .toast.big{left:44cqw;font-size:min(2.4rem,17cqw)}
 }
 body:not(.compact) .half .prompt:not(:empty)~.next[hidden]+.next.pin:is(.left,.right){top:max(44%,var(--clear))!important}
+.half .hud.guided .toast.on.big+.prompt:not(.warn){visibility:hidden}
+@container (max-height:440px){
+  .half .hud.guided .prompt:not(:empty)~.next:not(.pin){top:min(178px,100cqh - 158px)!important}
+  .compact .half .hud.guided .prompt{bottom:max(108px,var(--map) + 14px)}
+  .compact .half .hud.guided .goal{font-size:.8rem}
+}
+@container (min-width:315px) and (max-height:350px){
+  .half .hud.guided>:is(.map,.prompt){--map:clamp(56px,min(30cqw,100cqh - 218px),130px)}
+}
+@container (min-height:441px){
+  .half .hud.guided .prompt:not(:empty)~.next:not(.pin){top:max(42%,var(--clear))!important}
+  .compact .half .hud.guided .prompt{bottom:max(108px,var(--map) + 24px)}
+}
+@container (min-width:521px) and (min-height:600px){
+  .half .hud.guided .next:not(.pin){--clear:264px}
+}
+@container (min-width:521px) and (max-width:640px) and (min-height:600px){
+  .half .hud.guided .toast.big{top:max(20%,235px)}
+}
 .compact .bearing{top:calc(var(--t) + 6px);width:30px;height:30px;margin-left:-15px}.touch .bearing{top:calc(var(--t) + 50px)}
 .compact .guided{--clear:calc(var(--t) + 96px)}.touch .guided{--clear:calc(var(--t) + 140px)}
 .speed{position:relative}.nudge{position:absolute;left:0;top:50%;margin-top:-.5em;border:.5em solid transparent;border-left:.75em solid var(--lake);border-right:0;filter:drop-shadow(0 0 2px var(--ink));opacity:0;transition:opacity .35s .15s}.nudge.on{opacity:1;transition:opacity .08s}
