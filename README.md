@@ -4,7 +4,7 @@
 
 [![A pack of snowmobiles racing through the snow at Steamboat Lake](site/public/cabin-racer/share.jpg)](https://brick-trails-cabin.vercel.app/cabin-racer/)
 
-Race snowmobiles around Steamboat Lake, Colorado. Start with **Quick Play** for a lap of Lake Launch. Try a roll on the first jump, race a friend in split screen, or head out in **Free Ride** to fish, spot wildlife and fly over the dam.
+Race snowmobiles around Steamboat Lake, Colorado. Choose **Race** for Quay Loop with steering assist on. **Quick Play** starts a lap of Lake Launch. Try a roll on the first jump, race a friend in split screen, or head out in **Free Ride** to fish, spot wildlife and fly over the dam.
 
 The game runs in a WebGL 2 browser. Play on a keyboard, a PS5 controller, an iPhone or an iPad. The [online game](https://cabin-racer.vercel.app/) has global leaderboards. Local builds save progress in your browser.
 
@@ -38,7 +38,7 @@ The commercial score and radio tracks stay in the hosted edition. The game build
 
 Clicking the left stick leaves the map alone. Use Create if the browser reserves the center buttons.
 
-On a phone, place your left thumb in the steering area. Slide a little for small corrections and farther for tight turns. Return to where you touched down or lift your thumb to go straight.
+On a phone, place your left thumb in the steering area. Slide a little for small corrections and farther for tight turns. After a wide swipe, the steering center follows your thumb. Slide back toward the center or lift your thumb to go straight.
 
 See the [full controls](GUIDE.md#controls) for two players, skiing, flight and duels. **Ride school** teaches the basics on the snow.
 

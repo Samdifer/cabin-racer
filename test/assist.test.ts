@@ -33,11 +33,11 @@ function both(make: () => ReturnType<typeof riding>, input: Input) {
   on.sim.step(inputs(on.s, input)); off.sim.step(inputs(off.s, input)); return { on: on.s, off: off.s };
 }
 
-test("old and damaged saves start with assist off for both riders, and each choice is kept", () => {
-  for (const steerAssist of [undefined, null, true, "on", 1, {}, [], ["true", 1], { 0: true }]) expect(restore({ settings: { steerAssist } }).settings.steerAssist).toEqual([false, false]);
-  expect(restore(null).settings.steerAssist).toEqual([false, false]);
-  for (const steerAssist of [[true, false], [false, true], [true, true]]) expect(restore(JSON.parse(JSON.stringify(restore({ settings: { steerAssist } })))).settings.steerAssist).toEqual(steerAssist as [boolean, boolean]);
-  expect(restore({ settings: { steerAssist: [true, "yes", true] } }).settings.steerAssist).toEqual([true, false]);
+test("old and damaged saves start with assist on for both riders, and each choice is kept", () => {
+  for (const steerAssist of [undefined, null, false, "on", 1, {}, [], ["false", 0], { 0: false }]) expect(restore({ settings: { steerAssist } }).settings.steerAssist).toEqual([true, true]);
+  expect(restore(null).settings.steerAssist).toEqual([true, true]);
+  for (const steerAssist of [[false, false], [true, false], [false, true], [true, true]]) expect(restore(JSON.parse(JSON.stringify(restore({ settings: { steerAssist } })))).settings.steerAssist).toEqual(steerAssist as [boolean, boolean]);
+  expect(restore({ settings: { steerAssist: [false, "yes", false] } }).settings.steerAssist).toEqual([false, true]);
 });
 
 for (const [name, w, v] of worlds) {

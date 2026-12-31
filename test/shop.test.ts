@@ -14,7 +14,7 @@ import { DT, idle, makeSled, Sim } from "../src/sim";
 import { around } from "../src/spots";
 import { layTrack } from "../src/track";
 import type { Settings } from "../src/ui";
-import { VALLEY } from "../src/valley";
+import { levelOf, VALLEY } from "../src/valley";
 import { buildWorld, kindAt, TRACK } from "../src/world";
 setDefaultTimeout(60_000);
 
@@ -194,9 +194,10 @@ test("the lodge stops skis and sleds without blocking either SLO finish", () => 
   }
 });
 
-test("free play in both valleys opens in front of the porch with a clear ride out", () => {
+test("Free Ride on Quay Loop and in both valleys opens in front of the porch with a clear ride out", async () => {
+  const quay = buildWorld(await read("assets/world.bin"), levelOf("quay"));
   const { x: doorX, door, foot, z: stairs } = Cabin.STAIRS;
-  for (const w of [fantasy, real]) for (const [seat, split] of [[0, false], [0, true], [1, true]] as const) {
+  for (const w of [quay, fantasy, real]) for (const [seat, split] of [[0, false], [0, true], [1, true]] as const) {
     const at = freeStart("cabin", seat, split), why = `${w.level.id} rider ${seat + 1}`;
     expect(at.z, why).toBeLessThan(stairs - 10);
     expect(kindAt(w, at.x, at.z), `${why} starts off the race track`).not.toBe(TRACK);

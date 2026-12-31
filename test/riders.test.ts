@@ -17,7 +17,7 @@ const worlds: World[] = []; for (const L of LEVELS) { const g = gunzipSync(new U
 const w = worlds[0], sleds = STOCK_SLEDS;
 
 test("whatever is in the browser's store, the settings that come out can start a race", () => {
-  const start = restore(null); expect(start.settings).toMatchObject({ track: "valley", players: 1, laps: 3 });
+  const start = restore(null); expect(start.settings).toMatchObject({ track: "quay", steerAssist: [true, true], players: 1, laps: 3 });
   for (const junk of [7, "x", [], { settings: 5 }, { settings: { track: 5, players: 9, laps: "many", rivals: -2, level: 77, night: "no", weather: "toString", sound: null, music: 1e400, riders: [null, 7], met: 1, controls: ["mouse", 5] }, best: { quay: "80", creek: null } }]) expect(restore(junk)).toEqual(start);
   const mine = { settings: { ...start.settings, track: "timber", players: 2, laps: 5, rivals: 0, level: 0, night: true, weather: "blizzard" as const, sound: 0, music: 1, met: true, controls: ["pad", null] as ["pad", null] }, best: { lap: 80.5 } }; mine.settings.track = LEVELS[1].id; expect(restore(JSON.parse(JSON.stringify(mine)))).toEqual(mine as ReturnType<typeof restore>);
   expect(restore({ settings: { sleds: [{ model: "Summit", color: 0x2c7a3f }] } }).settings.riders[0]).toMatchObject({ sled: "Summit", hull: 0x2c7a3f });
