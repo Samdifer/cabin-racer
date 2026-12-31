@@ -5,13 +5,6 @@ const REACH = 52, IDS = ["go", "boost", "drift", "brake", "toss", "look", "act",
 /** Boost, drift and throw keep the throttle open, so one thumb is enough. */
 const GAS: Id[] = ["go", "boost", "drift", "toss"];
 const SWAPPED: readonly Id[] = ["toss", "look"];
-const DEAD_PX = 3, FULL_PX = 64, EDGE_PX = 6;
-function rideSteer(centerX: number, thumbX: number) {
-  const d = thumbX - centerX;
-  const span = d < 0 ? Math.max(8, Math.min(FULL_PX, centerX - EDGE_PX)) : FULL_PX;
-  const u = Math.min(1, (Math.abs(d) - DEAD_PX) / (span - DEAD_PX));
-  return u > 0 ? Math.sign(d) * u * (0.56 + 0.44 * u) : 0;
-}
 export interface Offer { text: string; does: "use" | "reset" }
 export class Touch {
   readonly root = document.createElement("div"); private driving = false; private flying = false; private onSled = false; private y = 0; private knob: HTMLElement; private b = {} as Record<Id, HTMLElement>; private x = 0; private held = new Set<Id>(); private stick: { id: number; x: number; y: number; thumbX: number; thumbY: number } | null = null; private weapon: Weapon | undefined; private scoped = false; private offer: Offer | null = null;
@@ -52,14 +45,13 @@ export class Touch {
     if (!steering) this.stick = null; this.set(x, held, y);
   }
   private steerFromThumb(s: { x: number; thumbX: number }) {
-    if (this.onSled) return rideSteer(s.x, s.thumbX);
     const x = (s.thumbX - s.x) / REACH; if (Math.abs(x) <= 1) return x; s.x = s.thumbX - Math.sign(x) * REACH; return Math.sign(x);
   }
   private set(x: number, held: Set<Id>, y = 0) { for (const i of held) if (!this.held.has(i)) { this.until.set(i, performance.now() + 100); if (i === "act") this.tapped = true; if (i === "boost") this.fresh = true; if (i === "drift") this.queuedTaps++; if (i === "look" && this.weapon === "rifle") this.scoped = !this.scoped; } this.x = x; this.y = y; this.held = held; this.knob.style.transform = `translate(${x * 42}px,${y * 42}px)`; for (const i of IDS) this.b[i].classList.toggle("on", held.has(i)); }
   private on(i: Id) { return this.held.has(i) || (this.until.get(i) ?? 0) > performance.now(); }
   clear() { this.stick = null; this.tapped = this.fresh = this.seen = this.scoped = this.wingDown = false; this.queuedTaps = 0; this.eligibleFingers.clear(); this.until.clear(); this.set(0, new Set()); }
   pause() { return !this.root.hidden && this.on("pause"); }
-  read() { const act = this.tapped ? this.offer?.does : undefined, brake = this.held.has("brake"), rifle = this.weapon === "rifle", shot = !!this.weapon && this.on("toss"); this.tapped = false; return { fire: shot, missile: this.weapon === "mounts" && this.on("look"), scope: this.scoped, aimX: rifle ? this.x : 0, aimY: rifle ? -this.y : 0, reeling: this.held.has("act"), steer: rifle ? 0 : this.x, steerCurved: this.onSled, pitch: !rifle && Math.abs(this.y) > .12 ? this.y : 0, throttle: !brake && (this.driving || this.flying ? this.held.has("go") : GAS.some(i => this.held.has(i) && !(i === "toss" && this.weapon))) ? 1 : 0, brake: brake ? 1 : 0, up: this.on("go") ? 1 : 0, boost: this.boost(), drift: this.on("drift"), wing: this.wing(), toss: !this.weapon && this.on("toss"), look: !this.weapon && this.on("look"), use: act === "use", reset: act === "reset" || this.on("call") }; }
+  read() { const act = this.tapped ? this.offer?.does : undefined, brake = this.held.has("brake"), rifle = this.weapon === "rifle", shot = !!this.weapon && this.on("toss"); this.tapped = false; return { fire: shot, missile: this.weapon === "mounts" && this.on("look"), scope: this.scoped, aimX: rifle ? this.x : 0, aimY: rifle ? -this.y : 0, reeling: this.held.has("act"), steer: rifle ? 0 : this.x, pitch: !rifle && Math.abs(this.y) > .12 ? this.y : 0, throttle: !brake && (this.driving || this.flying ? this.held.has("go") : GAS.some(i => this.held.has(i) && !(i === "toss" && this.weapon))) ? 1 : 0, brake: brake ? 1 : 0, up: this.on("go") ? 1 : 0, boost: this.boost(), drift: this.on("drift"), wing: this.wing(), toss: !this.weapon && this.on("toss"), look: !this.weapon && this.on("look"), use: act === "use", reset: act === "reset" || this.on("call") }; }
   private equip(weapon: Weapon | undefined) {
     const was = this.weapon, s = this.stick; if (weapon === was) return;
     this.weapon = weapon; this.requireFreshTouch = true; this.eligibleFingers.clear(); this.scoped = false; for (const i of SWAPPED) this.until.delete(i);
@@ -80,7 +72,8 @@ export class Touch {
     const armed = fishing || driving || skis || weapon !== (foot && !fly ? "rifle" : "mounts") ? undefined : weapon; if (armed === "rifle") glass = null;
     this.driving = driving || !!skis; this.flying = fly;
     const riding = !foot && !fly && !this.driving && !fishing;
-    if (riding !== this.onSled) { this.onSled = riding; const s = this.stick; if (s) { if (riding) s.x = s.thumbX; this.set(this.steerFromThumb(s), this.held); } }
+    if (riding && !this.onSled && this.stick) { this.stick.x = this.stick.thumbX; this.set(0, this.held); }
+    this.onSled = riding;
     this.equip(armed);
     this.b.call.hidden = !call;
     this.root.classList.toggle("angling-now", fishing);

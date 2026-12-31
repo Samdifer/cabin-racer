@@ -28,54 +28,49 @@ function phone(mode: Mode = "ride") {
 }
 const FROM = 150;
 
-test("a resting thumb is dead centre, and steering grows gently from there to full at 64 pixels, the same both ways", () => {
-  const p = phone(); p.press(FROM); expect(p.steer()).toBe(0);
-  for (const px of [1, 3]) for (const side of [-1, 1]) { p.move(FROM + side * px); expect(p.steer()).toBe(0); }
-  for (const [px, want] of [[4, 0.0093], [9.1, 0.0604], [18.25, 0.1675], [33.5, 0.39], [48.75, 0.6675], [64, 1]]) for (const side of [-1, 1]) {
-    p.move(FROM + side * px); expect(p.steer(), `${side * px}`).toBeCloseTo(side * want, 4); expect(p.knob()).toBeCloseTo(side * want * 42, 2);
+const MODES = ["ride", "foot", "skis", "fly", "groomer"] as const;
+test.each(MODES)("%s: a resting thumb is dead centre, and steering grows gently from there to full at 52 pixels, the same both ways", mode => {
+  const p = phone(mode); p.press(FROM); expect(p.steer()).toBe(0);
+  for (const px of [1, 3, 6]) for (const side of [-1, 1]) { p.move(FROM + side * px); expect(p.steer()).toBe(0); }
+  for (const [px, want] of [[13, 0.0756], [26, 0.3219], [39, 0.6369], [52, 1]]) for (const side of [-1, 1]) {
+    p.move(FROM + side * px); expect(p.steer(), `${side * px}`).toBeCloseTo(side * want, 4); expect(p.knob()).toBeCloseTo(side * px / 52 * 42, 5);
   }
 });
-test("a small move counts at once, and holding still changes nothing", () => {
+test("holding the thumb still changes nothing", () => {
   const p = phone(); p.press(FROM); let was = 0;
-  for (let px = 4; px <= 64; px++) { p.move(FROM + px); const now = p.steer(); expect(now).toBeGreaterThan(was); expect(now - was).toBeLessThan(0.025); expect([p.steer(), p.steer()]).toEqual([now, now]); was = now; }
+  for (let px = 7; px <= 52; px++) { p.move(FROM + px); const now = p.steer(); expect(now).toBeGreaterThan(was); expect([p.steer(), p.steer()]).toEqual([now, now]); was = now; }
 });
-test.each([-1, 1])("side %i: going past full never moves the centre", side => {
-  const p = phone(); p.press(FROM + 50); const at = (px: number) => { p.move(FROM + 50 + side * px); return p.steer(); };
-  expect(at(190)).toBe(side); expect(at(64)).toBe(side); expect(at(33.5)).toBeCloseTo(side * 0.39, 4); expect(at(0)).toBe(0); expect(at(-33.5)).toBeCloseTo(side * -0.39, 4);
-});
-test("a thumb that lands near the left edge still gets full left, and the right side is as always", () => {
-  for (const from of [10, 20, 40, 69]) { const p = phone(); p.press(from); p.move(from - 3); expect(p.steer()).toBe(0); p.move(2); expect(p.steer(), `${from}`).toBe(-1); p.move(from + 33.5); expect(p.steer()).toBeCloseTo(0.39, 4); p.move(from + 64); expect(p.steer()).toBe(1); }
-  const p = phone(); p.press(70); p.move(36.5); expect(p.steer()).toBeCloseTo(-0.39, 4); p.move(6); expect(p.steer()).toBe(-1);
+test.each(MODES.flatMap(mode => [[mode, -1], [mode, 1]] as const))("%s, side %i: the centre follows a thumb that goes past full, so coming back answers at once", (mode, side) => {
+  const p = phone(mode), at = (px: number) => { p.move(FROM + side * px); return p.steer(); }; p.press(FROM);
+  expect(at(104)).toBe(side); expect(at(78)).toBeCloseTo(side * 0.3219, 4); expect(at(52)).toBe(0); expect(at(26)).toBeCloseTo(side * -0.3219, 4); expect(at(0)).toBe(-side);
 });
 test("Go and the left thumb do not disturb each other", () => {
   let now = 0; const clock = spyOn(performance, "now").mockImplementation(() => now); try {
-  const p = phone(); p.press(FROM); p.move(FROM + 33.5); p.press(700, 2); let h = p.read(); expect(h.throttle).toBe(1); expect(h.steer).toBeCloseTo(0.39, 4);
-  p.move(FROM - 64); h = p.read(); expect(h.throttle).toBe(1); expect(h.steer).toBe(-1);
+  const p = phone(); p.press(FROM); p.move(FROM + 26); p.press(700, 2); let h = p.read(); expect(h.throttle).toBe(1); expect(h.steer).toBeCloseTo(0.3219, 4);
+  p.move(FROM - 52); h = p.read(); expect(h.throttle).toBe(1); expect(h.steer).toBe(-1);
   p.lift(); h = p.read(); expect(h.throttle).toBe(1); expect(h.steer).toBe(0);
-  p.press(FROM); p.move(FROM + 33.5); p.lift(2); now = 200; h = p.read(); expect(h.throttle).toBe(0); expect(h.steer).toBeCloseTo(0.39, 4);
+  p.press(FROM); p.move(FROM + 26); p.lift(2); now = 200; h = p.read(); expect(h.throttle).toBe(0); expect(h.steer).toBeCloseTo(0.3219, 4);
   } finally { clock.mockRestore(); }
 });
 test("letting go, a cancelled touch, clear and coming back all give exactly nothing", () => {
-  const p = phone(), hard = () => { p.press(FROM); p.move(FROM + 64); expect(p.steer()).toBe(1); };
+  const p = phone(), hard = () => { p.press(FROM); p.move(FROM + 52); expect(p.steer()).toBe(1); };
   hard(); p.lift(); expect(p.steer()).toBe(0); hard(); p.lift(1, "touchcancel"); expect(p.steer()).toBe(0);
   hard(); p.c.clear(); expect(p.steer()).toBe(0); p.move(FROM + 50); expect(p.steer()).toBe(0); p.lift();
   hard(); p.show("ride", false); p.show("ride"); expect(p.steer()).toBe(0); p.lift();
-  p.press(FROM + 40); expect(p.steer()).toBe(0); p.move(FROM + 73.5); expect(p.steer()).toBeCloseTo(0.39, 4);
+  p.press(FROM + 40); expect(p.steer()).toBe(0); p.move(FROM + 66); expect(p.steer()).toBeCloseTo(0.3219, 4);
 });
 test("getting on with the thumb already down starts from the middle and keeps Go", () => {
   for (const from of ["foot", "fly", "groomer"] as const) {
     const p = phone(from); p.press(FROM); p.press(700, 2); p.move(FROM + 200); expect(p.steer()).toBe(1);
     p.show("ride"); const h = p.read(); expect(h.steer).toBe(0); expect(h.throttle).toBe(1); expect(p.knob()).toBe(0);
-    p.move(FROM + 166.5); expect(p.steer()).toBeCloseTo(-0.39, 4);
+    p.move(FROM + 174); expect(p.steer()).toBeCloseTo(-0.3219, 4);
   }
 });
-test.each(["foot", "skis", "fly", "groomer"] as const)("%s keeps its old feel: 52 pixels, the wide middle, and a centre that follows the thumb", mode => {
-  const p = phone(mode); p.press(FROM); p.move(FROM + 6); expect(p.steer()).toBe(0); p.move(FROM + 26); expect(p.steer()).toBeCloseTo(0.3219, 4); expect(p.knob()).toBeCloseTo(21, 5);
-  p.move(FROM + 104); expect(p.steer()).toBe(1); p.move(FROM + 78); expect(p.steer()).toBeCloseTo(0.3219, 4);
-  const q = phone("ride"); q.press(FROM); q.move(FROM + 26); q.show(mode); expect(q.steer()).toBeCloseTo(0.3219, 4);
+test.each(["foot", "skis", "fly", "groomer"] as const)("getting off to %s keeps the steer the thumb already has", mode => {
+  const p = phone(); p.press(FROM); p.move(FROM + 26); p.show(mode); expect(p.steer()).toBeCloseTo(0.3219, 4); expect(p.knob()).toBeCloseTo(21, 5);
 });
 test("a controller steers as before, whatever the thumbs do", () => {
-  const p = phone(); p.press(FROM); p.move(FROM - 64); p.c.kinds = ["pad"];
+  const p = phone(); p.press(FROM); p.move(FROM - 52); p.c.kinds = ["pad"];
   for (const [x, want] of [[0, 0], [0.11, 0], [0.5, 0.3219], [-0.5, -0.3219], [1, 1]]) { axis = x; expect(p.steer()).toBeCloseTo(want, 4); }
 });
 
