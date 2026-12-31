@@ -692,7 +692,7 @@ function pair(to: Mode | null, done: () => void, horses: boolean, leave: () => v
 const RIDE_HINT_SECONDS = 7;
 let parkStart = false;
 function start(to: Mode, startAt: RealStart | "local" = (level.route && set.realStart) || "cabin") {
-  const where = to === "ride" && level.outpost ? startAt : "local", away = where === "sand" || where === "slo";
+  const where = to === "ride" && (level.outpost || level.id === "quay") ? startAt : "local", away = where === "sand" || where === "slo";
   sim.steerAssist = set.steerAssist; parkStart = to === "ski" && !!lifts;
   if (to === "ski") to = "ride";
   if (to !== "race") run = null;
