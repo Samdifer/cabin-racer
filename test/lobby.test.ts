@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Device, Scheme } from "../src/input";
-import { menu, type Mode, restore, riderRenamed, startsAt } from "../src/ui";
+import { detached, QUICK } from "../src/quick";
+import { arrive, menu, type Mode, restore, riderRenamed, startsAt } from "../src/ui";
 
 let focus: Bit | null = null, page: Bit;
 class Bit {
@@ -83,7 +84,7 @@ test("a controller that comes or goes leaves the page, the focus and unfolded he
 });
 
 test("the setup button and the 500 mph box say what will happen", () => {
-  const g = lobby(); expect(g.text("race-setup")).toContain("3 laps · 5 rivals");
+  const g = lobby({ track: "valley" }); expect(g.text("race-setup")).toContain("3 laps · 5 rivals");
   g.click("race-setup");
   expect(g.get("fast")!.attrs.has("checked")).toBe(true); expect(g.text("fast-hint")).toBe("Designed for 500 mph");
   g.pick("laps-1"); g.pick("horses-1");
@@ -160,4 +161,35 @@ test("a Free ride start belongs to Whole Valley Realistic and leaves the race ch
     expect(g.text("go-ride")).toBe("Free ride");
   }
   expect(restore({settings:{realStart:"bad"}}).settings.realStart).toBe("cabin");
+});
+
+const before = () => restore({ settings: { toured: true, track: "real", route: "trail", players: 2, laps: 5, night: true, steerAssist: [false, false], riders: [{ name: "Cedar" }, { name: "Willow" }] }, best: { lap: 80.5 } });
+const kept = (saved: ReturnType<typeof restore>) => restore(JSON.parse(JSON.stringify(saved)));
+const isOn = (g: ReturnType<typeof lobby>, id: string) => g.get(id)!.checked || g.get(id)!.attrs.has("checked");
+
+test("opening the game and pressing Race starts on Quay Loop with steer assist on, whatever was saved", () => {
+  for (const saved of [restore(null), before()]) {
+    const was = structuredClone(saved); arrive(saved.settings, { hash: "", search: "" });
+    expect(saved).toEqual({ ...was, settings: { ...was.settings, track: "quay", steerAssist: [true, true] } });
+    const g = lobby(saved.settings); expect(g.text("choose-course")).toContain("Quay Loop");
+    g.click("race-setup"); for (let i = 0; i < g.s.players; i++) expect(isOn(g, `assist${i}-1`)).toBe(true);
+    g.click("lobby-back"); g.click("go-race"); expect(g.played).toEqual(["race"]); expect(g.s).toMatchObject({ track: "quay", steerAssist: [true, true] });
+  }
+});
+test("a course and assist chosen in the menu are raced, saved and still there after the page changes", () => {
+  const saved = before(); arrive(saved.settings, { hash: "", search: "" }); const g = lobby(saved.settings);
+  g.click("choose-course"); g.pick("track-timber"); g.click("lobby-back"); g.click("race-setup"); g.pick("assist0-0"); g.click("lobby-back"); g.click("go-race");
+  expect(g.s).toMatchObject({ track: "timber", steerAssist: [false, true] });
+  const next = kept({ ...saved, settings: g.s }); arrive(next.settings, { hash: "#timber", search: "?enter=race&from=1" }); expect(next.settings).toEqual(g.s);
+  const again = kept(next); arrive(again.settings, { hash: "#timber", search: "" }); expect(again.settings).toEqual(g.s);
+});
+test("a link to a course and a continued game keep the saved choices", () => {
+  for (const [hash, search, track] of [["#creek", "", "creek"], ["#real", "?enter=ride&start=slo", "real"], ["", "?enter=race", "real"], ["", "?enter=prix&leg=creek", "real"]] as const) {
+    const saved = before(), was = structuredClone(saved); arrive(saved.settings, { hash, search }); expect(saved).toEqual({ ...was, settings: { ...was.settings, track } });
+  }
+});
+test("Quick Play after a normal opening keeps its own rules and leaves the opening choices alone", () => {
+  const saved = before(); arrive(saved.settings, { hash: "", search: "" }); const quick = detached(saved.settings, QUICK);
+  expect(quick.steerAssist).toEqual([true, false]); quick.steerAssist[0] = false;
+  expect(quick).toMatchObject({ track: "lake", steerAssist: [false, false] }); expect(saved.settings).toMatchObject({ track: "quay", steerAssist: [true, true] });
 });

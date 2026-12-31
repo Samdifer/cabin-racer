@@ -80,7 +80,7 @@ import { Tuner } from "./tune";
 import { dropFor, HEAVE, HEAVE_ROPED, Tom } from "./tom";
 import { type Offer, Touch } from "./touch";
 import { gateHalf, STEP } from "./track";
-import { ACTION_GAP, awardTable, board, builder, duelSheet, el, fastRace, type Garage, Hud, load, Map2, menu, type Mode, nowPlaying, nth, type Page, pauseSheet, type Pinned, radioMoved, results, rich, riderName, riderRenamed, save, type Settings, startsAt, type Tab, tomCard } from "./ui";
+import { ACTION_GAP, arrive, awardTable, board, builder, duelSheet, el, fastRace, type Garage, Hud, load, Map2, menu, type Mode, nowPlaying, nth, type Page, pauseSheet, type Pinned, radioMoved, results, rich, riderName, riderRenamed, save, type Settings, startsAt, type Tab, tomCard } from "./ui";
 import { bearing, clamp, clock as lapTime, damp, smooth, wrapAngle } from "./util";
 import { Fleet, type Vehicle } from "./vehicles";
 import { Walker } from "./walk";
@@ -117,7 +117,7 @@ const any = <T>(a: readonly T[]) => a[Math.floor(Math.random() * a.length)];
 const canvas = document.getElementById("view") as HTMLCanvasElement, ui = document.getElementById("ui") as HTMLElement;
 
 const prix = new Prix(), saved = load(i => prix.open(i)); let set = saved.settings, preset: RacePreset | null = null, bound: Bound | Leg | null = null;
-set.track = levelOf(location.hash.slice(1) || set.track).id;
+arrive(set, location);
 const controls = new Controls(), logbook = Logbook.load(), postcards = new Previews(set.track);
 const arcade = HOSTED ? connect({
   name: i => riderName(set.riders[i], i), changed: arcadeNews,
